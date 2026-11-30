@@ -19,7 +19,7 @@
         const age = Date.now()-Date.parse(r.candle_close);
         const fresh = age>=0 && age<(tf==='1h'?1:4)*3600000;
         const stamp = new Intl.DateTimeFormat(en?'en-GB':'fa-IR',{dateStyle:'short',timeStyle:'short',timeZone:en?'UTC':'Asia/Tehran'}).format(new Date(r.candle_close));
-        line.textContent = [r.symbol, stamp, fresh?r.status:(en?'Stale':'قدیمی'),r.direction,
+        line.textContent = [r.symbol, r.venue, stamp, fresh?r.status:(en?'Stale':'قدیمی'),r.direction,
           'Quant '+(r.quant_score??'—'), 'VWAP '+(d.vwap?.value?.toPrecision(6)??'—'),d.event,
           d.trigger_level, fresh && r.alert ? (en?d.action:r.direction==='LONG'?'تثبیت بالای سطح را پیگیری کن':'ریسک افت را بررسی کن'):null].filter(x=>x!=null).join(' · ');
         out.append(line);

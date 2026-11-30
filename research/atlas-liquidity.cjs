@@ -133,7 +133,7 @@ function derivativeIndex(packet) {
     return byTime;
   }
   const oi=series(packet.interest,r => finite(r.value) && r.value>0);
-  const funding=[...series(packet.funding,r => finite(r.rate) && Math.abs(r.rate)<1 && finite(r.mark) && r.mark>0).values()].filter(Boolean).sort((a,b)=>a.t-b.t);
+  const funding=[...series(packet.funding,r => finite(r.rate) && Math.abs(r.rate)<1 && ((finite(r.mark) && r.mark>0) || (packet.venue==='GATE_USDT' && r.mark===null))).values()].filter(Boolean).sort((a,b)=>a.t-b.t);
   return {oi,funding};
 }
 
@@ -153,7 +153,7 @@ function candidate(r, last, previous) {
 
 function assess(packet, index=derivativeIndex(packet)) {
   const {asOf,symbol,venue,timeframe}=packet, step=INTERVAL[timeframe];
-  if (venue!=='BINANCE_USDM' || !/^[A-Z0-9]{2,24}USDT$/.test(symbol) || !step) throw Error('unsupported market');
+  if (!['BINANCE_USDM','GATE_USDT'].includes(venue) || !/^[A-Z0-9]{2,24}USDT$/.test(symbol) || !step) throw Error('unsupported market');
   const r=radar(packet.candles,{asOf,intervalMs:step});
   const base={model_version:VERSION,venue,symbol,timeframe,candle_close:r.candle_close??null,
     status:'unavailable',direction:null,quant_score:null,alert:false,details:{reason:r.reason}};
@@ -161,7 +161,9 @@ function assess(packet, index=derivativeIndex(packet)) {
   const t=Date.parse(r.candle_close), bars=closedBars(packet.candles,asOf);
   const last=bars.at(-1), prev=bars.at(-2), event=candidate(r,last,prev);
   const before=index.oi.get(t-step), now=index.oi.get(t), fund=index.funding.findLast(x=>x.t<=t);
-  const evidence={close:last.close,upper:r.upper,lower:r.lower,atr:r.atr,vwap:r.vwap,relative_volume:r.relativeVolume,
+  const flow=venue==='GATE_USDT' ? (packet.flowClose===t ? packet.flowFraction : null) :
+    (finite(last.takerBuyVolume) && last.volume>0 ? last.takerBuyVolume/last.volume : null);
+  const evidence={taker_buy_fraction:flow,close:last.close,upper:r.upper,lower:r.lower,atr:r.atr,vwap:r.vwap,relative_volume:r.relativeVolume,
     fvg:r.fvg,zones:r.zones.slice(-12),trap:r.trap,event:event?.type??null,trigger_level:event?.level??null,
     open_interest:now??null,previous_open_interest:before??null,funding:fund??null,
     observed_candle:r.candle_close,volume:last.volume,quote_volume:last.quoteVolume??null,taker_buy_volume:last.takerBuyVolume??null};
@@ -169,7 +171,7 @@ function assess(packet, index=derivativeIndex(packet)) {
   if (r.status==='INVALIDATED') return {...base,status:'invalidated',details:{...evidence,reason:r.reason}};
   if (!before || !now || !fund || t-fund.t>8*3600000+300000 || !(r.vwap.value>0) ||
       r.vwap.method!=='turnover/base_volume' || !(last.volume>0) || !(r.relativeVolume>0) ||
-      !finite(last.takerBuyVolume) || last.takerBuyVolume<0 || last.takerBuyVolume>last.volume)
+      !finite(flow) || flow<0 || flow>1)
     return {...base,details:{...evidence,reason:'incomplete_market_or_derivatives'}};
   const priceMove=clamp((last.close-prev.close)/r.atr);
   const sign=event ? (event.direction==='LONG'?1:-1) : 0;
@@ -177,7 +179,7 @@ function assess(packet, index=derivativeIndex(packet)) {
   // Contract count is directionless. Increasing OI reinforces the observed price direction.
   const factors={structure:sign,vwap:clamp((last.close-r.vwap.value)/r.atr),
     momentum:clamp((last.close-bars.at(-4).close)/(2*r.atr)),
-    taker_flow:clamp((2*last.takerBuyVolume/last.volume-1)*Math.min(3,r.relativeVolume)*2),
+    taker_flow:clamp((2*flow-1)*Math.min(3,r.relativeVolume)*2),
     open_interest:clamp(oiChange/.01)*priceMove,funding:clamp(-fund.rate/.001)};
   const weights={structure:25,vwap:20,momentum:15,taker_flow:15,open_interest:15,funding:10};
   const score=Math.round((50+Object.keys(weights).reduce((n,k)=>n+weights[k]*factors[k],0)/2)*10)/10;

@@ -158,3 +158,34 @@ if __name__ == "__main__":
     packet = historical(a.symbol, a.start, a.end, a.timeframe, a.cache)
     a.output.write_text(json.dumps(packet, allow_nan=False, separators=(",", ":")) + "\n")
     print(a.symbol, len(packet["candles"]), "closed candles;", len(packet["interest"]), "OI observations;", len(packet["funding"]), "settlements")
+
+
+def gate(path, **params):
+    return json.loads(download("https://api.gateio.ws/api/v4/futures/usdt/"+path+"?"+urllib.parse.urlencode(params)))
+
+
+def gate_packet(symbol, tf, now, contracts, rates):
+    instrument=contracts[symbol]
+    contract=instrument["name"]
+    multiplier=num(instrument["quanto_multiplier"])
+    step=INTERVAL[tf]
+    close=now//step*step
+    raw=gate("candlesticks",contract=contract,interval=tf,limit=75)
+    stats=gate("contract_stats",contract=contract,interval=tf,limit=6)
+    # Allow a full interval after the statistics timestamp before using its window.
+    snapshots={int(s["time"])*1000+step:s for s in stats}
+    bars=[]
+    for b in sorted(raw,key=lambda x:int(x["t"])):
+        t=int(b["t"])*1000+step
+        if t>close:
+            continue
+        bars.append(dict(time=utc(t),open=num(b["o"]),high=num(b["h"]),low=num(b["l"]),close=num(b["c"]),
+                         volume=num(b["v"])*multiplier,quoteVolume=num(b["sum"]),
+                         takerBuyVolume=None))
+    s=snapshots.get(close,{})
+    buy=num(s.get("long_taker_size",0))
+    sell=num(s.get("short_taker_size",0))
+    return dict(venue="GATE_USDT",symbol=symbol,timeframe=tf,asOf=now,candles=bars[-72:],
+                flowFraction=buy/(buy+sell) if buy>=0 and sell>=0 and buy+sell>0 else None,
+                flowClose=close,interest=[dict(t=t,value=num(v["open_interest"])*multiplier) for t,v in snapshots.items()],
+                funding=rates)

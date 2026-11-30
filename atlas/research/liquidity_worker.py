@@ -16,7 +16,7 @@ from pathlib import Path
 
 from atlas.delivery.telegram_receipts import build_telegram_receipt, persist_telegram_receipt
 from atlas.markets.top100_universe import discover_top100
-from atlas.research.liquidity_feed import INTERVAL, api, funding, live_packet, utc
+from atlas.research.liquidity_feed import INTERVAL, api, funding, live_packet, utc, gate, gate_packet, num
 from atlas_desk import personal_universe
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -40,13 +40,25 @@ def database(path, payload=None, method="POST"):
 
 
 def instruments(requested):
-    contracts = {s["baseAsset"]:s["symbol"] for s in api("/fapi/v1/exchangeInfo")["symbols"]
+    gate_contracts={}
+    try:
+        catalog=api("/fapi/v1/exchangeInfo")["symbols"]
+    except urllib.error.HTTPError as exc:
+        if exc.code not in (403,451,503):
+            raise
+        gate_contracts={s["name"].replace("_",""):s for s in gate("contracts")
+                        if s["name"].endswith("_USDT") and s["type"]=="direct" and not s["in_delisting"]}
+        if not gate_contracts:
+            raise RuntimeError("Gate perpetual catalog unavailable")
+        catalog=[]
+    contracts = {s["baseAsset"]:s["symbol"] for s in catalog
                  if s["status"]=="TRADING" and s["contractType"]=="PERPETUAL" and s["quoteAsset"]=="USDT"}
+    contracts.update({s.removesuffix("USDT"):s for s in gate_contracts})
     if requested:
         invalid = set(requested)-set(contracts.values())
         if invalid:
             raise ValueError("Unavailable USDT perpetual: "+",".join(sorted(invalid)))
-        return list(dict.fromkeys(requested))
+        return list(dict.fromkeys(requested)),gate_contracts
     bases = list(personal_universe())
     try:
         bases += [x["symbol"].removesuffix("USDT") for x in discover_top100(include_beyond=False)]
@@ -56,23 +68,27 @@ def instruments(requested):
         bases += [x["symbol"] for x in cached]
     # Some native contracts are quoted per 1000 tokens. Keep the actual exchange symbol and units.
     return list(dict.fromkeys(contracts[b] if b in contracts else contracts["1000"+b]
-                              for b in bases if b in contracts or "1000"+b in contracts))
+                              for b in bases if b in contracts or "1000"+b in contracts)),gate_contracts
 
 
-def scan(symbols, now, complete=()):
+def scan(symbols, now, complete=(), gate_contracts=None):
     def collect(sym):
         needed=[tf for tf,step in INTERVAL.items() if (sym,tf,now//step*step) not in complete]
         if not needed:
             return [],[]
         packets,errors = [],[]
         try:
-            rates = funding(sym,now-24*3_600_000,now)
+            if gate_contracts:
+                raw=gate("funding_rate",contract=gate_contracts[sym]["name"],limit=12)
+                rates=[dict(t=int(v["t"])*1000,rate=num(v["r"]),mark=None) for v in raw]
+            else:
+                rates = funding(sym,now-24*3_600_000,now)
         except (OSError,ValueError,KeyError) as exc:
             errors.append((sym,"funding",type(exc).__name__))
             rates = []
         for tf in needed:
             try:
-                packets.append(live_packet(sym,tf,now,rates))
+                packets.append(gate_packet(sym,tf,now,gate_contracts,rates) if gate_contracts else live_packet(sym,tf,now,rates))
             except (OSError,ValueError,KeyError) as exc:
                 errors.append((sym,tf,type(exc).__name__))
         return packets,errors
@@ -98,14 +114,14 @@ def scan(symbols, now, complete=()):
 
 
 def message(rows):
-    lines=["هشدار پژوهشی ATLAS | قرارداد دائمی Binance USDⓈ-M"]
+    lines=["هشدار پژوهشی ATLAS | قرارداد دائمی"]
     for row in rows:
         d=row["details"]
         up=row["direction"]=="LONG"
         side="احتمال رشد" if up else "خطر ریزش"
         action="تثبیت بالای سطح را پیگیری کن" if up else "ریسک افت را تا بازپس‌گیری سطح بررسی کن"
         trigger=TRIGGERS[d["event"]]
-        lines.extend([f'\n{row["symbol"]} · {row["timeframe"]} · {side} · {"فوریت بالا" if d["urgency"]=="high" else "زیر نظر"}',
+        lines.extend([f'\n{row["venue"]} · {row["symbol"]} · {row["timeframe"]} · {side} · {"فوریت بالا" if d["urgency"]=="high" else "زیر نظر"}',
                       f'{trigger} در {d["trigger_level"]:.7g} | امتیاز {row["quant_score"]}/۱۰۰',
                       f'{action} | ابطال سناریو {d["invalidation"]:.7g}',
                       f'بسته‌شدن کندل {row["candle_close"][:16].replace("T"," ")} UTC'])
@@ -174,17 +190,17 @@ def main():
     args=p.parse_args()
     now=int(time.time()*1000)
     wanted=args.symbols.split(",") if args.symbols else None
-    symbols=instruments(wanted)
+    symbols,gate_contracts=instruments(wanted)
     if not symbols:
         raise RuntimeError("No eligible contracts")
     complete=set()
     if not args.preview:
         for tf,step in INTERVAL.items():
             close=now//step*step
-            query=urllib.parse.urlencode({"select":"symbol","venue":"eq.BINANCE_USDM","model_version":"eq.liquidity-quant-v1",
+            query=urllib.parse.urlencode({"select":"symbol","venue":"eq.GATE_USDT" if gate_contracts else "eq.BINANCE_USDM","model_version":"eq.liquidity-quant-v1",
                     "timeframe":"eq."+tf,"status":"neq.unavailable","candle_close":"eq."+utc(close)})
             complete.update((r["symbol"],tf,close) for r in database("atlas_liquidity_signals?"+query,method="GET"))
-    records,failures=scan(symbols,now,complete)
+    records,failures=scan(symbols,now,complete,gate_contracts)
     if args.preview:
         print(json.dumps(records,allow_nan=False))
     else:
