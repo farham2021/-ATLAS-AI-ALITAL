@@ -375,6 +375,39 @@ def research_fingerprint():
         h.update(path.encode());h.update(Path(path).read_bytes())
     return h.hexdigest()
 
+def derivatives_snapshot(now,read=get):
+    """Public OKX current exchange observations; no historical funding or aggregate claims."""
+    base="https://www.okx.com/api/v5/public/"
+    symbols=("BTC","ETH","SOL","XRP")
+    result={"source":"OKX_SWAP","scope":"EXCHANGE_ONLY","status":"UNAVAILABLE","fetched_at":iso(now),"symbols":{}}
+    def fresh_ms(v,age):
+        t=num(v)
+        return t is not None and -60000<=now.timestamp()*1000-t<=age
+    try:
+        response=read(base+"open-interest",{"instType":"SWAP"})
+        if response.get("code")!="0":raise ValueError("OKX open interest")
+        oi={r.get("instId"):r for r in response.get("data",[]) if isinstance(r,dict)}
+    except Exception:oi={}
+    def one(symbol):
+        inst=symbol+"-USDT-SWAP";x=oi.get(inst,{})
+        row={"instrument":inst,"open_interest_usd":None,"oi_at":None,"funding_rate_pct":None,"funding_at":None,"funding_observed_at":None}
+        v=num(x.get("oiUsd"))
+        if v is not None and v>0 and fresh_ms(x.get("ts"),300000):
+            row.update(open_interest_usd=v,oi_at=iso(dt.datetime.fromtimestamp(float(x["ts"])/1000,UTC)))
+        try:
+            d=read(base+"funding-rate",{"instId":inst})
+            f=next(r for r in d.get("data",[]) if isinstance(r,dict) and r.get("instId")==inst)
+            rate=num(f.get("fundingRate"));at=num(f.get("fundingTime"))
+            if d.get("code")=="0" and rate is not None and abs(rate)<=0.1 and at is not None and abs(now.timestamp()*1000-at)<=86400000 and fresh_ms(f.get("ts"),300000):
+                row.update(funding_rate_pct=rate*100,funding_at=iso(dt.datetime.fromtimestamp(at/1000,UTC)),funding_observed_at=iso(dt.datetime.fromtimestamp(float(f["ts"])/1000,UTC)))
+        except Exception:pass
+        row["status"]="OK" if row["open_interest_usd"] is not None and row["funding_rate_pct"] is not None else "PARTIAL" if row["open_interest_usd"] is not None or row["funding_rate_pct"] is not None else "UNAVAILABLE"
+        return symbol,row
+    with ThreadPoolExecutor(max_workers=4) as pool:result["symbols"]=dict(pool.map(one,symbols))
+    good=sum(r["status"]!="UNAVAILABLE" for r in result["symbols"].values())
+    result["status"]="OK" if all(r["status"]=="OK" for r in result["symbols"].values()) else "PARTIAL" if good else "UNAVAILABLE"
+    return result
+
 def build(now=None,read=get,macro_fn=collect_macro_snapshot,news_fn=news_snapshot,iran_fn=iran_snapshot,oos_path=None):
     now=now or utc_now()
     errors={}
@@ -414,7 +447,9 @@ def build(now=None,read=get,macro_fn=collect_macro_snapshot,news_fn=news_snapsho
     radar=build_radar_and_reports(assets,metals,iran,now)
     us=us_snapshot(now,read)
     if us["quotes_status"]!="OK":errors["us_quotes"]=us["quotes_status"]
-    return {"schema":VERSION,"radar":radar,"reports":radar["cycles"],"iran":iran,"metals":metals,"us":us,"news":news,"liquidity":liquidity,"ts_utc":iso(now),"status":"PARTIAL" if errors else "OK","tokens_used":0,"supabase_reads":0,"market":"PERPETUAL_4H_RESEARCH","assets":assets,"top50":ranking,"macro":macro,"oos_baseline":read_oos(oos_path),"errors":errors}
+    derivatives=derivatives_snapshot(now,read)
+    if derivatives["status"]!="OK":errors["derivatives"]=derivatives["status"]
+    return {"schema":VERSION,"derivatives":derivatives,"radar":radar,"reports":radar["cycles"],"iran":iran,"metals":metals,"us":us,"news":news,"liquidity":liquidity,"ts_utc":iso(now),"status":"PARTIAL" if errors else "OK","tokens_used":0,"supabase_reads":0,"market":"PERPETUAL_4H_RESEARCH","assets":assets,"top50":ranking,"macro":macro,"oos_baseline":read_oos(oos_path),"errors":errors}
 
 def encode(state):
     # Store canonical JSON as text to avoid Python/JS number serialization differences.
@@ -500,6 +535,10 @@ def self_test():
             ticker=urllib.parse.unquote(url.rsplit("/",1)[1])
             end_sec=int(now.timestamp())//3600*3600
             return {"chart":{"result":[{"meta":{"symbol":ticker,"currency":"USD"},"timestamp":[end_sec-7200,end_sec-3600,end_sec],"indicators":{"quote":[{"close":[100,101,999]}]}}]}}
+        if url.endswith("/open-interest"):
+            return {"code":"0","data":[{"instId":s+"-USDT-SWAP","oiUsd":"1000000","ts":str(int(now.timestamp()*1000))} for s in ("BTC","ETH","SOL","XRP")]}
+        if url.endswith("/funding-rate"):
+            return {"code":"0","data":[{"instId":params["instId"],"fundingRate":"0.0001","fundingTime":str(int(now.timestamp()*1000)),"ts":str(int(now.timestamp()*1000))}]}
         if url==CG:
             return [{"id":f"coin-{i}","symbol":f"C{i}","name":f"Coin {i}","current_price":i+1,"market_cap_rank":i+1,"last_updated":iso(now),"price_change_percentage_24h":0} for i in range(50)]
         return {"code":"0","data":rows}
@@ -522,6 +561,7 @@ def self_test():
     assert s["metals"]["XAUUSD"]["changes"][0]["status"]=="insufficient_history"
     assert s["metals"]["XAUUSD"]["changes"][1]["change_pct"]==0.0
     assert s["metals"]["COPPER"]["latest_price"]==101 and s["metals"]["COPPER"]["proxy"] is True
+    assert s["derivatives"]["status"]=="OK" and s["derivatives"]["symbols"]["BTC"]["funding_rate_pct"]==0.01
     assert s["tokens_used"]==s["supabase_reads"]==0 and s["oos_baseline"]["status"]=="AWAITING_EVIDENCE"
     assert len(s["radar"]["risk_radar"])>0 and s["reports"]["HOURLY"]["last_run_utc"] is None
     assert s["reports"]["DEEP4H"]["status"]=="SNAPSHOT_VIEW"

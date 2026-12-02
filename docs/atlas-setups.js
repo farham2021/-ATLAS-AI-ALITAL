@@ -67,7 +67,7 @@ async function official(){
   for(const s of recent){
    const card=document.createElement('div');card.className='row';card.style.cssText='display:flex;gap:10px;flex-wrap:wrap;margin:8px 0';
    const label=document.createElement('span');label.textContent='JEV research / paper | '+String(s.symbol)+' '+String(s.side)+' | Entry '+s.entry+' | SL '+s.sl+' | TP1 '+s.tp1+' | TP2 '+s.tp2;
-   const btn=document.createElement('button');btn.type='button';btn.textContent='ماشین‌حساب Paper';btn.onclick=()=>apply({...s,leverage:Math.min(3,Math.max(1,Number(s.suggested_leverage||s.leverage||1)))});
+   const btn=document.createElement('button');btn.type='button';btn.textContent='ماشین‌حساب Paper';btn.onclick=async()=>{document.querySelector('#nav button[data-tab="futures"]')?.click();await window.atlasSelectPaperResearch(s.symbol);$('fResult')?.scrollIntoView({behavior:'smooth',block:'center'})};
    card.append(label,btn);list.append(card);
   }
  }catch(_){list.textContent='ستاپ پژوهشی تازه در دسترس نیست؛ برای بررسی محلی، «اسکن زنده دستی» را انتخاب کنید.'}

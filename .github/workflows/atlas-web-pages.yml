@@ -11,6 +11,7 @@ on:
       - 'atlas_core.py'
       - 'iran_data_collector_v2.py'
       - 'index.html'
+      - 'jev.html'
       - 'assets/atlas-ui.js'
       - 'atlas-dashboard.html'
       - 'docs/**'
@@ -21,6 +22,7 @@ on:
       - 'atlas_core.py'
       - 'iran_data_collector_v2.py'
       - 'index.html'
+      - 'jev.html'
       - 'docs/**'
       - 'assets/**'
       - 'atlas-dashboard.html'
@@ -52,8 +54,8 @@ jobs:
         run: |
           rm -rf _site
           mkdir -p _site/assets _site/desk _site/docs _site/jev
-          cp atlas-dashboard.html _site/index.html
-          cp index.html _site/jev/index.html
+          cp index.html _site/index.html
+          cp jev.html _site/jev/index.html
           cp atlas-dashboard.html _site/atlas-dashboard.html
           cp -a assets/. _site/assets/
           cp -a docs/. _site/desk/
