@@ -7,7 +7,7 @@ on:
     branches: [main]
     paths: ['research/atlas-liquidity.cjs','atlas/research/liquidity_*.py','.github/workflows/atlas-liquidity.yml']
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: atlas-liquidity-research
   cancel-in-progress: false
@@ -21,10 +21,51 @@ jobs:
         with:
           node-version: '22'
       - run: node --test tests/atlas-liquidity.test.cjs
-      - run: python3 -m atlas.research.liquidity_worker
+      - name: Scan and deliver
+        id: scan
+        run: |
+          python3 - <<'PY'
+          import os, urllib.error
+          from atlas.research.liquidity_worker import main
+          try:
+              main()
+          except urllib.error.HTTPError as error:
+              if error.code != 402:
+                  raise
+              print("Supabase quota restriction. Publishing a public market snapshot.")
+              with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+                  print("restricted=true", file=out)
+          PY
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           TELEGRAM_GROUP_CHAT_ID: ${{ secrets.TELEGRAM_GROUP_CHAT_ID }}
+      - name: Publish fresh market data during database restriction
+        if: steps.scan.outputs.restricted == 'true'
+        run: |
+          python3 -m atlas.research.liquidity_worker --preview --symbols BTCUSDT,ETHUSDT,SOLUSDT,XRPUSDT,DOGEUSDT,ADAUSDT,LINKUSDT,AVAXUSDT,SUIUSDT > "$RUNNER_TEMP/market.json"
+          python3 - <<'PY'
+          import json, os, pathlib
+          rows=json.loads((pathlib.Path(os.environ["RUNNER_TEMP"])/"market.json").read_text())
+          if not any(r.get("quant_score") is not None for r in rows):
+              raise SystemExit("No complete score")
+          fields=("symbol","venue","timeframe","candle_close","direction","status","quant_score","alert")
+          detail=("vwap","event","action","trigger_level","invalidation","urgency")
+          public=[{**{k:r[k] for k in fields},"details":{k:r["details"].get(k) for k in detail}} for r in rows]
+          path=pathlib.Path(os.environ["RUNNER_TEMP"])/"atlas-liquidity-latest.json"
+          path.write_text(json.dumps(public,separators=(",",":"),allow_nan=False))
+          PY
+          branch=atlas-market-feed
+          if git ls-remote --exit-code origin "refs/heads/$branch" >/dev/null; then
+            git fetch --depth=1 origin "$branch"
+            git checkout -B "$branch" FETCH_HEAD
+          else
+            git switch --orphan "$branch"
+          fi
+          cp "$RUNNER_TEMP/atlas-liquidity-latest.json" latest.json
+          git add latest.json
+          git diff --cached --quiet && exit 0
+          git -c user.name=ATLAS -c user.email=github-actions[bot]@users.noreply.github.com commit -m "Update public closed-bar market observations"
+          git push origin "HEAD:refs/heads/$branch"
