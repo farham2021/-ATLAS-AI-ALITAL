@@ -117,6 +117,50 @@ def perp(symbol,now,read=get):
             out.update(side=side,entry=e,sl=sl,tp1=t1,tp2=t2,rr=rr,signal_id=setup["id"],model_version=setup["model_version"])
     return out
 
+# Public futures proxies, never represented as spot or Iranian retail prices.
+METAL_FUTURES={"XAUUSD":("GC=F","USD/troy oz"),"XAGUSD":("SI=F","USD/troy oz"),"COPPER":("HG=F","USD/lb")}
+
+def metal_history(symbol,now,read=get):
+    ticker,unit=METAL_FUTURES[symbol]
+    payload=None
+    for host in ("query1.finance.yahoo.com","query2.finance.yahoo.com"):
+        try:
+            candidate=read("https://"+host+"/v8/finance/chart/"+urllib.parse.quote(ticker,safe=""),{"interval":"1h","range":"1mo","events":"history"},{"User-Agent":"Mozilla/5.0 ATLAS-JEV"})
+            r=candidate["chart"]["result"][0]
+            if r.get("meta",{}).get("symbol")!=ticker or r["meta"].get("currency")!="USD":
+                raise ValueError("unexpected instrument or currency")
+            payload=r;break
+        except Exception:
+            continue
+    if payload is None:raise ValueError("metal provider unavailable")
+    closes=payload["indicators"]["quote"][0]["close"]
+    now_s=now.timestamp()
+    points={}
+    for t,p in zip(payload.get("timestamp",[]),closes):
+        t=num(t);p=num(p)
+        if t is not None and p is not None and p>0 and t+3600<=now_s:
+            points[t+3600]=p
+    rows=sorted(points.items())
+    if not rows:raise ValueError("no closed observations")
+    newest,p=rows[-1]
+    stale=now_s-newest>4*3600
+    changes=[]
+    for h in (1,4,12,24,168):
+        target=newest-h*3600
+        prev=next(((t,v) for t,v in reversed(rows) if t<=target),None)
+        if not prev or target-prev[0]>max(3600,h*3600*.35):
+            changes.append({"hours":h,"status":"insufficient_history"});continue
+        pct=round((p/prev[1]-1)*100,3)
+        changes.append({"hours":h,"status":"observed","change_pct":pct,"direction":"up" if pct>.15 else "down" if pct<-.15 else "flat","reference_at":iso(dt.datetime.fromtimestamp(prev[0],UTC))})
+    return {"symbol":symbol,"instrument":ticker,"source":"Yahoo Finance / COMEX futures proxy","proxy":True,"latest_price":p,"unit":unit+" (futures proxy; NOT spot)","latest_at":iso(dt.datetime.fromtimestamp(newest,UTC)),"sample_count":len(rows),"coverage_hours":round((newest-rows[0][0])/3600,1),"changes":changes,"stale":stale,"mtf":None,"status":"STALE" if stale else "OK"}
+
+def metal_snapshot(now,read=get):
+    rows={}
+    for symbol in METAL_FUTURES:
+        try:rows[symbol]=metal_history(symbol,now,read)
+        except Exception as exc:rows[symbol]={"symbol":symbol,"status":"UNAVAILABLE","error":type(exc).__name__}
+    return rows
+
 def build(now=None,read=get,macro_fn=collect_macro_snapshot):
     now=now or utc_now()
     errors={}
@@ -143,7 +187,10 @@ def build(now=None,read=get,macro_fn=collect_macro_snapshot):
     except Exception as exc:
         macro={"status":"UNAVAILABLE","fetched_at_utc":iso(now),"events":[]}
         errors["macro"]=type(exc).__name__
-    return {"schema":VERSION,"ts_utc":iso(now),"status":"PARTIAL" if errors else "OK","tokens_used":0,"supabase_reads":0,"market":"PERPETUAL_4H_RESEARCH","assets":assets,"top50":ranking,"macro":macro,"oos_baseline":{"status":"NOT_INCLUDED","reason":"Empirical funding and OOS evidence belong to the separate 18-month audited research workflow."},"errors":errors}
+    metals=metal_snapshot(now,read)
+    for symbol,row in metals.items():
+        if row["status"]!="OK":errors["metal:"+symbol]=row["status"]
+    return {"schema":VERSION,"metals":metals,"ts_utc":iso(now),"status":"PARTIAL" if errors else "OK","tokens_used":0,"supabase_reads":0,"market":"PERPETUAL_4H_RESEARCH","assets":assets,"top50":ranking,"macro":macro,"oos_baseline":{"status":"NOT_INCLUDED","reason":"Empirical funding and OOS evidence belong to the separate 18-month audited research workflow."},"errors":errors}
 
 def encode(state):
     # Store canonical JSON as text to avoid Python/JS number serialization differences.
@@ -165,6 +212,10 @@ def self_test():
     # Open and future data must be ignored, even if supplied by provider.
     rows.append([str(end),"100","102","98","100","10","10","1000","0"])
     def fixture(url,params,headers=None):
+        if "/finance/chart/" in url:
+            ticker=urllib.parse.unquote(url.rsplit("/",1)[1])
+            end_sec=int(now.timestamp())//3600*3600
+            return {"chart":{"result":[{"meta":{"symbol":ticker,"currency":"USD"},"timestamp":[end_sec-7200,end_sec-3600,end_sec],"indicators":{"quote":[{"close":[100,101,999]}]}}]}}
         if url==CG:
             return [{"id":f"coin-{i}","symbol":f"C{i}","name":f"Coin {i}","current_price":i+1,"market_cap_rank":i+1,"last_updated":iso(now),"price_change_percentage_24h":0} for i in range(50)]
         return {"code":"0","data":rows}
@@ -172,6 +223,8 @@ def self_test():
         s=build(now,fixture,lambda:{"status":"OK","fetched_at_utc":iso(now),"events":[]})
     assert len(s["top50"]["items"])==50 and len(s["assets"])==len(WATCHLIST)
     assert all(x["side"]=="WAIT" and x["entry"] is None for x in s["assets"])
+    assert s["metals"]["XAUUSD"]["latest_price"]==101 and s["metals"]["XAUUSD"]["proxy"] is True
+    assert s["metals"]["XAUUSD"]["changes"][0]["change_pct"]==1.0
     assert s["tokens_used"]==s["supabase_reads"]==0 and s["oos_baseline"]["status"]=="NOT_INCLUDED"
     assert hashlib.sha256(encode(s)["payload"].encode()).hexdigest()==encode(s)["sha256"]
     with tempfile.TemporaryDirectory() as d:

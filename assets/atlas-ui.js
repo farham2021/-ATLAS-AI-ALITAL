@@ -23,6 +23,13 @@ async function state(){
  try{return await pending}catch(e){pending=null;throw e}
 }
 window.atlasJevState=state;
+window.atlasJevMetal=async(symbol)=>{
+ const data=await state(), row=data.metals?.[symbol];
+ if(!row||!["OK","STALE"].includes(row.status)||row.symbol!==symbol||row.proxy!==true||!Number.isFinite(row.latest_price)||row.latest_price<=0)throw Error("JEV metal observations unavailable");
+ const age=Date.now()-Date.parse(row.latest_at);
+ if(!Number.isFinite(age)||age<0)throw Error("Invalid metal observation timestamp");
+ return {...row,stale:row.stale||age>4*3600000};
+};
 // Explicit opt-in only: public spot ranking. Never intercept private or account calls.
 window.atlasJevTop50=async()=>{
  const data=await state();

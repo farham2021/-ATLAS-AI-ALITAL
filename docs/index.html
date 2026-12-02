@@ -66,8 +66,10 @@ async function metalAnalysis(){
   for(let attempt=0;attempt<3;attempt++){
    try{
     const res=await fetch(BASE+'/api/metals-analysis?symbol='+encodeURIComponent(sym),{cache:'no-store',signal:AbortSignal.timeout(7000)});
-    if(!res.ok)throw Error('HTTP '+res.status);
-    d=await res.json();
+    if(!res.ok){
+     if(!window.atlasJevMetal)throw Error('HTTP '+res.status);
+     d=await window.atlasJevMetal(sym);
+    }else d=await res.json();
     if(d.symbol!==sym)throw Error('Unexpected metal symbol');
     break;
    }catch(err){
@@ -87,9 +89,9 @@ async function metalAnalysis(){
   out.replaceChildren(node('div',sym+' | '+title),node('div',tf+' | '+trend),
    node('div',(isEn?'Samples: ':'تعداد نمونه: ')+d.sample_count+' | '+(isEn?'History coverage: ':'پوشش تاریخی: ')+d.coverage_hours+'h'),
    node('div',d.stale?(isEn?'⚠ Historical data is stale':'⚠ داده‌های ذخیره‌شده قدیمی هستند'):(isEn?'Recorded data freshness acceptable':'تازگی داده ثبت‌شده قابل قبول است'),'warn'),
-   node('small',(isEn?'Latest observation: ':'آخرین ثبت: ')+fmt(d.latest_at)),
+   node('small',(isEn?'Latest observation: ':'آخرین ثبت: ')+fmt(d.latest_at)),node('small',d.proxy?(isEn?'Source: COMEX futures proxy, NOT spot.':'منبع: قرارداد آتی COMEX؛ نه قیمت نقدی.'):'ATLAS recorded observations'),
    node('small',isEn?'Observed change is not an RSI/MACD signal or investment recommendation.':'تغییر مشاهده‌شده، سیگنال RSI/MACD یا توصیه سرمایه‌گذاری نیست.'));
- }catch(e){if(requestId!==metalAnalysisRequest)return;out.replaceChildren(node('div',(currentLang==='en'?'Metal analysis unavailable: ':'دریافت تحلیل فلزات ناموفق بود: ')+String(e.message||e),'warn'))}
+ }catch(e){if(requestId!==metalAnalysisRequest)return;out.replaceChildren(node('div',sym+' | '+(currentLang==='en'?'Metal analysis unavailable: ':'دریافت تحلیل فلزات ناموفق بود: ')+String(e.message||e),'warn'))}
 }
 $('metalAnalyze').onclick=metalAnalysis;
 const METAL_SYMBOLS=['XAUUSD','XAGUSD','COPPER','SILVER999_FAIR','GOLD18','COIN_EMAMI'];
@@ -512,4 +514,4 @@ $('labLoad').onclick=labLoad;$('labPaper').disabled=true;$('labPaper').onclick=(
 // Initial catalog is visible even before API access; live CoinGecko refresh is optional.
 labLoadCoinCatalog();
 const unifiedPreviousSwitchTab=switchTab;switchTab=function(id){unifiedPreviousSwitchTab(id);if(id==='operations')loadOperations();if(id==='laboratory'){if(!labCoinCatalogLoaded)labLoadCoinCatalog();if(!labCandles.length)labLoad()}};
-</script><script src="./atlas-upgrade.js?v=3ad2ca02" defer></script><script src="./atlas-coinglass-widget.js?v=3" defer></script><script src="./atlas-quant.js?v=cdeaaa8" defer></script><script src="./atlas-setups.js?v=ebbf4e03" defer></script><script defer src="../assets/atlas-liquidity.js"></script></body></html>
+</script><script src="./atlas-upgrade.js?v=3ad2ca02" defer></script><script src="./atlas-coinglass-widget.js?v=3" defer></script><script src="./atlas-quant.js?v=cdeaaa8" defer></script><script src="./atlas-setups.js?v=ebbf4e03" defer></script><script defer src="../assets/atlas-liquidity.js"></script><script defer src="../assets/atlas-ui.js?v=jev-metals"></script></body></html>
