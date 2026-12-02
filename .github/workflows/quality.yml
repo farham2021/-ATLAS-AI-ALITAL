@@ -71,7 +71,13 @@ jobs:
           assert 'fa-IR-u-ca-persian' in html
           desk = Path('docs/index.html').read_text(encoding='utf-8')
           assert "$('nav').hidden=visible<=1" in desk
-          assert "'operations']]]" in desk
+          import re, ast
+          groups = ast.literal_eval(re.search(r"const atlasGroups=(\[.*?\]);", desk).group(1))
+          assert [g[0] for g in groups] == ["home","markets","macro","ai"]
+          ids = [name for _,_,sections in groups for name in sections]
+          assert len(ids)==len(set(ids)) and set(ids)=={"home","operations","laboratory","portfolio","crypto","iran","metals","radar","futures","us","news","charts","alerts","reports","opportunities"}
+          assert all('id="'+name+'"' in desk for name in ids)
+          assert "modelPaperRisk" in desk and "LIQUIDATION BEFORE SL" in desk
           assert 'Not Financial Advice' in desk
           assert 'source_verified' in html
           assert '["TOP10","PERSONAL"]' in edge

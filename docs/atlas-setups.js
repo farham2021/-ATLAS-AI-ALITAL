@@ -46,13 +46,15 @@ function setup(symbol,d){
  const leverage=stopPct<=1.5?3:stopPct<=3?2:1;
  return {symbol,side,entry:price,sl,tp1,tp2,leverage,stopPct,rr1:1.5,rr2:2.5,...d};
 }
-function apply(s){
- const nav=document.querySelector('#nav button[data-tab="futures"]');if(nav)nav.click();
+async function apply(s){
+ const nav=document.querySelector('#nav button[data-tab="futures"]');if(nav)nav.click();await loadFutures();
  for(const [id,val] of Object.entries({fSymbol:s.symbol,fSide:s.side,fEntry:s.entry,fSl:s.sl,fTp1:s.tp1,fTp2:s.tp2,fLeverage:s.leverage})){
   const el=$(id);if(!el)continue;
   if(el.tagName==='SELECT'&&![...el.options].some(o=>o.value===String(val))){const op=document.createElement('option');op.value=String(val);op.textContent=String(val);el.append(op)}
-  el.value=String(val);el.dispatchEvent(new Event('change',{bubbles:true}));
+  el.value=String(val);
  }
+ $('fSetupStatus').textContent='MANUAL LOCAL SCENARIO — not JEV verified';
+ openPaperChart(s.symbol);
  $('fCalc')?.click();
  $('fResult')?.scrollIntoView({behavior:'smooth',block:'center'});
 }

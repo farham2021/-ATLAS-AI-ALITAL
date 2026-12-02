@@ -33,12 +33,22 @@ else (async()=>{
   assert(snapshots.some(x=>x.endsWith('/desk/atlas_state.jev.json')),'Desk copy fallback not exercised');
   async function tab(id,group){
    const b=page.locator('#atlas-primary-nav button[data-group="'+group+'"]');
-   await b.click();if(id!==({markets:'crypto',ai:'radar',lab:'laboratory',home:'home'})[group])await page.locator('#nav button[data-tab="'+id+'"]').click();
+   await b.click();if(id!==({markets:'charts',ai:'radar',macro:'news',home:'futures'})[group])await page.locator('#nav button[data-tab="'+id+'"]').click();
    await page.locator('#'+id).waitFor({state:'visible'});
   }
-  await tab('crypto','markets');
+  assert.equal(await page.locator('#atlas-primary-nav button').count(),4);await page.locator('#futures').waitFor({state:'visible'});
+  await page.waitForFunction(()=>document.querySelector('#jev-mtf-matrix').textContent.includes('CROWDED_LONG'));
   await page.waitForFunction(()=>document.querySelector('#jev-mtf-matrix').textContent.includes('CROWDED_LONG'));
   assert.match(await page.locator('#jev-mtf-matrix tr[data-symbol="BTC"]').innerText(),/ALIGNED.*0\.04.*1,000,000.*CROWDED_LONG/s);
+  await page.locator('#jev-mtf-matrix tr[data-symbol="BTC"]').click();
+  await page.waitForFunction(()=>document.querySelector('#paperChart').dataset.chartSymbol==='OKX:BTCUSDT.P'&&document.querySelector('#fEntry').value==='100');
+  assert.match(await page.locator('#fResult').innerText(),/MODEL CHECK PASS/);
+  assert.match(await page.locator('#fResult').innerText(),/Required margin/);
+  await page.locator('#fLeverage').selectOption('3');await page.locator('#fSl').fill('60');await page.locator('#fTp1').fill('180');await page.locator('#fTp2').fill('190');
+  assert.match(await page.locator('#fResult').innerText(),/LIQUIDATION BEFORE SL/);assert(await page.locator('#fPaper').isDisabled());assert.match(await page.locator('#fSetupStatus').innerText(),/MANUAL EDIT/);
+  const math=await page.evaluate(()=>{const base={entry:100,sl:90,tp1:120,tp2:125,equity_usdt:1000,risk_pct:1,leverage:3,side:'LONG'};return {long:modelPaperRisk(base,.5,.05),short:modelPaperRisk({...base,side:'SHORT',sl:110,tp1:80,tp2:75},.5,.05),bad:modelPaperRisk({...base,side:'SHORT'},.5,.05),wait:modelPaperRisk({...base,side:''},.5,.05),margin:modelPaperRisk({...base,sl:99.99,leverage:1},.5,.05),invalid:modelPaperRisk({...base,leverage:4},.5,.05)}});
+  assert(Math.abs(math.long.qty-1)<1e-8&&Math.abs(math.long.liq-100*(1-1/3)/.9945)<1e-8);assert(Math.abs(math.short.liq-100*(1+1/3)/1.0055)<1e-8);assert(!math.bad.valid&&!math.wait.valid&&!math.margin.canSave&&!math.invalid.valid);
+  await tab('crypto','markets');
   await page.locator('#coin').selectOption('BTC');await page.locator('#tf').selectOption('4h');await page.locator('#analyze').click();assert.match(await page.locator('#analysis').innerText(),/BULLISH.*OKX_SWAP/);await page.locator('#tf').selectOption('24h');await page.locator('#analyze').click();assert.match(await page.locator('#analysis').innerText(),/BULLISH.*OKX_SWAP/);
   assert.match(await page.locator('#cryptolist').innerText(),/BTC/);
   await tab('iran','markets');
@@ -60,7 +70,7 @@ else (async()=>{
   await page.waitForFunction(()=>document.querySelector('#usSymbol').options.length>0);
   await page.waitForFunction(()=>document.querySelector('#us-jev-quotes').textContent.includes('TVC:SPX'));
   await page.locator('#usChartBtn').click();
-  await tab('news','markets');
+  await tab('news','macro');
   await page.locator('#newsSymbol').selectOption('');
   await page.locator('#newsLoad').click();
   await page.waitForFunction(()=>document.querySelector('#newsRows').textContent.includes('Bitcoin fixture headline'));
@@ -69,10 +79,10 @@ else (async()=>{
   await tab('operations','ai');await page.locator('#opsRefresh').click();
   await page.waitForFunction(()=>document.querySelector('#opsService').textContent.includes('JEV snapshot'));
   await tab('reports','ai');await page.locator('#reportLoad').click();await page.waitForFunction(()=>document.querySelector('#reportDetails').textContent.includes('Fixture research report'));assert(!((await page.locator('#reportDetails').innerText()).includes('HTTP 503')));
-  await tab('futures','lab');
+  await tab('futures','home');
   await page.waitForFunction(()=>document.querySelectorAll('#fSymbol option').length===2);
   await page.locator('#fSymbol').selectOption('BTC');assert.equal(await page.locator('#fEntry').inputValue(),'100');assert.equal(await page.locator('#fSl').inputValue(),'90');assert.equal(await page.locator('#fTp2').inputValue(),'125');assert.match(await page.locator('#fSetupStatus').innerText(),/RESEARCH_ONLY/);
-  await page.locator('#fSymbol').selectOption('ETH');assert.equal(await page.locator('#fEntry').inputValue(),'');assert.match(await page.locator('#fSetupStatus').innerText(),/WAIT/);
+  await page.locator('#fSymbol').selectOption('ETH');assert.equal(await page.locator('#fEntry').inputValue(),'');assert.equal(await page.locator('#fSide').inputValue(),'');assert.match(await page.locator('#fSetupStatus').innerText(),/WAIT/);assert(await page.locator('#fPaper').isDisabled());assert.equal(await page.locator('#paperChart').getAttribute('data-chart-symbol'),'OKX:ETHUSDT.P');
   await page.locator('#language').selectOption('en');
   const locale=await page.evaluate(()=>({en:document.documentElement.lang,utc:fmt('2026-11-13T16:26:08Z'),fa:(()=>{const old=currentLang;currentLang='fa';const v=fmt('2026-11-13T16:26:08Z');currentLang=old;return v})()}));
   assert.equal(locale.en,'en');assert.match(locale.utc,/2026.*UTC/);assert.match(locale.fa,/تهران/);
