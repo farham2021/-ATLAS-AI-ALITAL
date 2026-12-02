@@ -45,7 +45,7 @@ else (async()=>{
   assert.match(await page.locator('#fResult').innerText(),/MODEL CHECK PASS/);
   assert.match(await page.locator('#fResult').innerText(),/Required margin/);
   await page.locator('#fLeverage').selectOption('3');await page.locator('#fSl').fill('60');await page.locator('#fTp1').fill('180');await page.locator('#fTp2').fill('190');
-  assert.match(await page.locator('#fResult').innerText(),/LIQUIDATION BEFORE SL/);assert(await page.locator('#fPaper').isDisabled());
+  assert.match(await page.locator('#fResult').innerText(),/LIQUIDATION BEFORE SL/);assert(await page.locator('#fPaper').isDisabled());assert.match(await page.locator('#fSetupStatus').innerText(),/MANUAL EDIT/);
   const math=await page.evaluate(()=>{const base={entry:100,sl:90,tp1:120,tp2:125,equity_usdt:1000,risk_pct:1,leverage:3,side:'LONG'};return {long:modelPaperRisk(base,.5,.05),short:modelPaperRisk({...base,side:'SHORT',sl:110,tp1:80,tp2:75},.5,.05),bad:modelPaperRisk({...base,side:'SHORT'},.5,.05),wait:modelPaperRisk({...base,side:''},.5,.05),margin:modelPaperRisk({...base,sl:99.99,leverage:1},.5,.05),invalid:modelPaperRisk({...base,leverage:4},.5,.05)}});
   assert(Math.abs(math.long.qty-1)<1e-8&&Math.abs(math.long.liq-100*(1-1/3)/.9945)<1e-8);assert(Math.abs(math.short.liq-100*(1+1/3)/1.0055)<1e-8);assert(!math.bad.valid&&!math.wait.valid&&!math.margin.canSave&&!math.invalid.valid);
   await tab('crypto','markets');
