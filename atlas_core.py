@@ -242,7 +242,9 @@ def news_snapshot(now,read_rss=rss):
 def liquidity_snapshot(now,read=get):
     try:
         # Fixed public branch: no credentials, no account records.
-        rows=read("https://raw.githubusercontent.com/farham2021/-ATLAS-AI-ALITAL/atlas-market-feed/latest.json",{})
+        repository=os.getenv("GITHUB_REPOSITORY") or os.getenv("ATLAS_REPOSITORY") or "farham2021/atlas-terminal"
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+",repository):raise ValueError("invalid repository")
+        rows=read("https://raw.githubusercontent.com/"+repository+"/atlas-market-feed/latest.json",{})
         if not isinstance(rows,list):raise ValueError("invalid feed")
         out=[]
         for r in rows[:200]:
