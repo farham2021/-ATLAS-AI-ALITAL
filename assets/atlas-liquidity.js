@@ -10,10 +10,19 @@
         method:'POST', headers:{apikey:'sb_publishable_AHQ4m_CkIrq5nZk_WJbnkQ_KwxMDnE6', 'Content-Type':'application/json'},
         body:JSON.stringify({p_timeframe:tf}),signal:AbortSignal.timeout(10000),cache:'no-store'
       });
-      if (!res.ok) throw Error();
-      const rows = await res.json();
+      let rows;
+      const fallback=res.status===402;
+      if (fallback) {
+        const feed=await fetch('https://raw.githubusercontent.com/farham2021/-ATLAS-AI-ALITAL/atlas-market-feed/latest.json',{cache:'no-store',signal:AbortSignal.timeout(10000)});
+        if (!feed.ok) throw Error();
+        rows=(await feed.json()).filter(row=>row.timeframe===tf);
+      } else {
+        if (!res.ok) throw Error();
+        rows=await res.json();
+      }
       if (id !== request) return;
       out.replaceChildren();
+      if (fallback) out.textContent=en?'Backup market feed · Telegram delivery unverified':'دادهٔ پشتیبان بازار · ارسال تلگرام تأیید نشده است';
       for (const r of rows) {
         const d = r.details, line = document.createElement('p');
         const age = Date.now()-Date.parse(r.candle_close);
