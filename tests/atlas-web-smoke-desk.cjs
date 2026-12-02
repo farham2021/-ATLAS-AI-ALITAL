@@ -107,7 +107,10 @@ else (async()=>{
   assert(snapshots.length>0,'JEV snapshot never fetched');
   assert.equal(errors.length,0,name+' page errors: '+errors.join('; '));
   assert(!((await page.locator('body').innerText()).includes('HTTP 402')));assert(!((await page.locator('#notice').innerText()).includes('production reports')));
-  await page.screenshot({path:'atlas-desk-'+name.replaceAll(' ','-')+'.png',fullPage:true});
+  // The mobile emulation viewport is the relevant responsive-layout evidence.
+  // Full-document capture of the wide market table can exceed Chromium's compositor bounds.
+  await page.evaluate(()=>window.scrollTo(0,0));
+  await page.screenshot({path:'atlas-desk-'+name.replaceAll(' ','-')+'.png',fullPage:name==='Desktop Chrome',animations:'disabled',caret:'hide'});
   // Verify the published compatibility alias with canonical state still returning 404.
   const alias=new URL('../docs/',url).href;
   const aliasTracked=new URL(alias);aliasTracked.searchParams.set('utm_medium','test');aliasTracked.searchParams.set('keep','1');
