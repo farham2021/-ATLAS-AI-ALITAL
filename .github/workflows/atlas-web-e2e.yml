@@ -118,14 +118,14 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Prepare root and desk pages for exact-commit smoke
         run: |
-          mkdir -p _site/desk _site/assets _site/jev
+          mkdir -p _site/desk _site/docs _site/assets _site/jev
           cp atlas-dashboard.html _site/index.html
           cp index.html _site/jev/index.html
           cp -a assets/. _site/assets/
           cp -a docs/. _site/desk/
+          cp -a docs/. _site/docs/
           node tests/atlas-web-smoke-desk.cjs --fixture _site/atlas_state.jev.json
-          cp _site/atlas_state.jev.json _site/desk/atlas_state.jev.json
-          python atlas_core.py --validate-site _site
+          python atlas_core.py --replicate-site _site
       - name: Serve checked-out site (avoid GitHub Pages deployment race)
         run: |
           python3 -m http.server 8765 --directory _site > /tmp/atlas-web-http.log 2>&1 &

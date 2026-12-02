@@ -19,7 +19,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: Validate deployed root and Desk JEV bytes, schema, freshness and coverage
+      - name: Validate deployed root, Desk and Docs JEV bytes, schema, freshness and coverage
         run: python atlas_core.py --validate-live https://farham2021.github.io/-ATLAS-AI-ALITAL
   private-auth:
     if: github.event_name == 'workflow_dispatch' && inputs.check_private == true

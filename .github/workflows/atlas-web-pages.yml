@@ -51,12 +51,13 @@ jobs:
       - name: Prepare combined static site
         run: |
           rm -rf _site
-          mkdir -p _site/assets _site/desk _site/jev
+          mkdir -p _site/assets _site/desk _site/docs _site/jev
           cp atlas-dashboard.html _site/index.html
           cp index.html _site/jev/index.html
           cp atlas-dashboard.html _site/atlas-dashboard.html
           cp -a assets/. _site/assets/
           cp -a docs/. _site/desk/
+          cp -a docs/. _site/docs/
           printf '%s\n' '<!doctype html><title>ATLAS</title><a href="./">ATLAS Dashboard</a>' > _site/404.html
       - name: Offline JEV contract checks
         run: |
@@ -80,8 +81,7 @@ jobs:
           BRSAPI_API_KEY: ${{ secrets.BRSAPI_API_KEY }}
         run: |
           python atlas_core.py --output _site/atlas_state.jev.json --oos-dir /tmp/atlas-oos
-          cp _site/atlas_state.jev.json _site/desk/atlas_state.jev.json
-          python atlas_core.py --validate-site _site
+          python atlas_core.py --replicate-site _site
       - name: Generate fail-closed CoinGlass derivatives snapshot
         if: github.event_name != 'pull_request'
         env:
@@ -89,7 +89,7 @@ jobs:
         run: python atlas_coinglass_snapshot.py _site/coinglass_snapshot.json
 
       - name: Validate generated site
-        run: test -s _site/index.html && test -s _site/desk/index.html && test -s _site/jev/index.html
+        run: test -s _site/index.html && test -s _site/desk/index.html && test -s _site/docs/index.html && test -s _site/docs/trading-lab.html && test -s _site/jev/index.html
       - if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_run' || inputs.deploy == true)
         uses: actions/configure-pages@v5
       - if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_run' || inputs.deploy == true)

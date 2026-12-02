@@ -73,6 +73,19 @@ else (async()=>{
   assert.equal(errors.length,0,name+' page errors: '+errors.join('; '));
   assert(!((await page.locator('body').innerText()).includes('HTTP 402')));assert(!((await page.locator('#notice').innerText()).includes('production reports')));
   await page.screenshot({path:'atlas-desk-'+name.replaceAll(' ','-')+'.png',fullPage:true});
+  // Verify the published compatibility alias with canonical state still returning 404.
+  const alias=new URL('../docs/',url).href;
+  const aliasResponse=await page.goto(alias,{waitUntil:'domcontentloaded'});
+  assert(aliasResponse.ok(),name+' docs page unavailable');
+  await page.waitForFunction(()=>document.querySelectorAll('#cryptolist .row').length===50);
+  assert(snapshots.some(x=>x.endsWith('/docs/atlas_state.jev.json')),name+' docs copy fallback not exercised');
+  await tab('metals','markets');await page.locator('#metalSymbol').selectOption('XAUUSD');await page.locator('#metalAnalyze').click();
+  await page.waitForFunction(()=>document.querySelector('#metalAnalysis').textContent.includes('OKX perpetual'));
+  await tab('reports','ai');await page.locator('#reportLoad').click();
+  await page.waitForFunction(()=>document.querySelector('#reportDetails').textContent.includes('Fixture research report'));
+  assert.equal(supabase.length,0,name+' alias unexpected Supabase calls');
+  assert.equal(errors.length,0,name+' alias page errors: '+errors.join('; '));
+  console.log(name+': /docs/ compatibility route PASS with canonical snapshot deliberately missing');
   console.log(name+': PASS (50 asset rows, actual fixture XAU/XAG values, US catalog, news, OOS status, 0 Supabase requests)');
   await context.close();
  }
