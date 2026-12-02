@@ -240,7 +240,51 @@ def metal_snapshot(now,read=get):
             except Exception as exc:rows[symbol]={"symbol":symbol,"status":"UNAVAILABLE","error":type(exc).__name__}
     return rows
 
-def build(now=None,read=get,macro_fn=collect_macro_snapshot,news_fn=news_snapshot):
+def iran_snapshot(now, provider=None):
+    """Reuse public collectors only. No DB reads/writes; no raw vendor records or keys."""
+    if provider is None:
+        import iran_data_collector_v2 as provider
+    rows=[]; fx=[]; funds=[]; errors={}; source=None
+    for name,fetch in (("BRSAPI",provider.brs_tse_rows),("TSETMC",provider.tsetmc)):
+        try:
+            if name=="BRSAPI" and not provider.BRS:continue
+            raw=fetch() or []
+            seen=set()
+            for r in raw:
+                symbol=str(r.get("symbol") or "").strip()
+                price=num(r.get("price")); p=r.get("payload") or {}
+                if not symbol or symbol=="TSE_MARKET" or symbol in seen or price is None or price<=0:continue
+                seen.add(symbol)
+                label=str(p.get("name") or symbol)[:140]
+                fund=bool(p.get("is_fund_hint")) or any(k in label for k in ("صندوق","سرمایه گذاری قابل معامله","سرمایه‌گذاری قابل معامله"))
+                row={"symbol":symbol[:80],"name":label,"price":price,"unit":"IRR","price_toman":price/10,"captured_at":r.get("captured_at"),"source":name,"timestamp_type":"retrieved_at; exchange trade time unverified","pct":num(p.get("pct")),"volume":num(p.get("volume")),"trade_value":num(r.get("value")),"real_buyer_power":num(p.get("real_buyer_power")),"is_fund":fund}
+                rows.append(row)
+                if fund:funds.append({**row,"fund_type":"ETF (name-based classification)","nav":None,"nav_status":"NOT_QUERIED"})
+            if rows:source=name;break
+            errors[name]="NO_VALID_ROWS"
+        except Exception as exc:errors[name]=type(exc).__name__
+    if provider.BRS:
+        try:
+            raw=provider.brs_get("/Market/Gold_Currency.php",retries=1)
+            if not isinstance(raw,dict):raise ValueError("invalid FX response")
+            candidates=provider.brs_gold_currency_rows(raw)
+            usd=provider._brs_pick_iran_usd(raw.get("currency") or [])
+            usdt=provider._brs_usdt_record(raw.get("cryptocurrency") or [])
+            usd_irr=provider._brs_toman_to_irr(usd.get("price"),usd.get("unit")) if usd else None
+            usdt_usd=num(usdt.get("price")) if usdt else None
+            if usd_irr and 10000<usd_irr<100000000 and usdt_usd and .5<usdt_usd<1.5:
+                candidates.append({"symbol":"USDT_IRR","price":usd_irr*usdt_usd,"captured_at":iso(now),"payload":{"unit_canonical":"IRR","provider":"brsapi_cross","method":"USDTUSD x USDIRR"}})
+            seen=set()
+            for r in candidates:
+                p=r.get("payload") or {}; unit=p.get("unit_canonical"); price=num(r.get("price")); sym=r.get("symbol")
+                if not sym or sym in seen or unit not in ("IRR","TOMAN") or price is None or price<=0:continue
+                seen.add(sym)
+                fx.append({"symbol":sym,"price":price,"price_toman":price/10 if unit=="IRR" else price,"unit":unit,"captured_at":r.get("captured_at"),"source":p.get("provider"),"method":p.get("method"),"timestamp_type":"retrieved_at; quote time unverified"})
+        except Exception as exc:errors["FX"]=type(exc).__name__
+    else:errors["FX"]="BRSAPI_KEY_UNAVAILABLE"
+    return {"status":"OK" if rows else "UNAVAILABLE","source":source,"items":rows,"funds":funds,"fx":fx,"fx_status":"OK" if fx else "UNAVAILABLE","retrieved_at":iso(now),"errors":errors,"coverage":"up to 250 most active symbols from existing collector; not entire exchange"}
+
+def build(now=None,read=get,macro_fn=collect_macro_snapshot,news_fn=news_snapshot,iran_fn=iran_snapshot):
     now=now or utc_now()
     errors={}
     try:
@@ -273,7 +317,10 @@ def build(now=None,read=get,macro_fn=collect_macro_snapshot,news_fn=news_snapsho
     if news.get("degraded"):errors["news"]="UNAVAILABLE"
     liquidity=liquidity_snapshot(now,read)
     if liquidity["status"]!="OK":errors["liquidity"]=liquidity["status"]
-    return {"schema":VERSION,"metals":metals,"us":us_catalog(),"news":news,"liquidity":liquidity,"ts_utc":iso(now),"status":"PARTIAL" if errors else "OK","tokens_used":0,"supabase_reads":0,"market":"PERPETUAL_4H_RESEARCH","assets":assets,"top50":ranking,"macro":macro,"oos_baseline":{"status":"NOT_INCLUDED","reason":"Empirical funding and OOS evidence belong to the separate 18-month audited research workflow."},"errors":errors}
+    iran=iran_fn(now)
+    if iran["status"]!="OK":errors["iran"]="UNAVAILABLE"
+    if iran["fx_status"]!="OK":errors["iran_fx"]="UNAVAILABLE"
+    return {"schema":VERSION,"iran":iran,"metals":metals,"us":us_catalog(),"news":news,"liquidity":liquidity,"ts_utc":iso(now),"status":"PARTIAL" if errors else "OK","tokens_used":0,"supabase_reads":0,"market":"PERPETUAL_4H_RESEARCH","assets":assets,"top50":ranking,"macro":macro,"oos_baseline":{"status":"NOT_INCLUDED","reason":"Empirical funding and OOS evidence belong to the separate 18-month audited research workflow."},"errors":errors}
 
 def encode(state):
     # Store canonical JSON as text to avoid Python/JS number serialization differences.
@@ -302,8 +349,19 @@ def self_test():
         if url==CG:
             return [{"id":f"coin-{i}","symbol":f"C{i}","name":f"Coin {i}","current_price":i+1,"market_cap_rank":i+1,"last_updated":iso(now),"price_change_percentage_24h":0} for i in range(50)]
         return {"code":"0","data":rows}
+    from types import SimpleNamespace
+    raw_tse=[{"symbol":"فولاد","price":2500,"captured_at":iso(now),"value":100,"payload":{"name":"فولاد مبارکه","pct":2}},{"symbol":"طلا","price":5000,"captured_at":iso(now),"payload":{"name":"صندوق طلا","is_fund_hint":True}},{"symbol":"INVALID","price":float("nan")}]
+    fake=SimpleNamespace(BRS="fixture",brs_tse_rows=lambda:raw_tse,tsetmc=lambda:[],brs_get=lambda *a,**k:{},brs_gold_currency_rows=lambda raw:[{"symbol":"USD_IRR","price":1000000,"captured_at":iso(now),"payload":{"unit_canonical":"IRR","provider":"fixture"}},{"symbol":"INVALID","price":123,"payload":{}}],_brs_pick_iran_usd=lambda rows:None,_brs_usdt_record=lambda rows:None)
+    sample=iran_snapshot(now,fake)
+    assert len(sample["items"])==2 and sample["items"][0]["price_toman"]==250 and len(sample["funds"])==1 and sample["funds"][0]["nav"] is None
+    assert len(sample["fx"])==1 and sample["fx"][0]["price_toman"]==100000
+    fake.brs_tse_rows=lambda:[]
+    fake.tsetmc=lambda:raw_tse
+    assert iran_snapshot(now,fake)["source"]=="TSETMC"
+    fake.tsetmc=lambda:[]
+    assert iran_snapshot(now,fake)["status"]=="UNAVAILABLE"
     with patch("urllib.request.urlopen",side_effect=AssertionError("network forbidden in self-test")):
-        s=build(now,fixture,lambda:{"status":"OK","fetched_at_utc":iso(now),"events":[]},lambda now:{"items":[],"sources_ok":["fixture"],"degraded":False})
+        s=build(now,fixture,lambda:{"status":"OK","fetched_at_utc":iso(now),"events":[]},lambda now:{"items":[],"sources_ok":["fixture"],"degraded":False},lambda now:sample)
     assert len(s["top50"]["items"])==50 and len(s["assets"])==len(WATCHLIST)
     assert all(x["side"]=="WAIT" and x["entry"] is None for x in s["assets"])
     assert s["metals"]["XAUUSD"]["latest_price"]==100 and s["metals"]["XAUUSD"]["instrument"]=="XAU-USDT-SWAP"
@@ -314,7 +372,7 @@ def self_test():
     assert hashlib.sha256(encode(s)["payload"].encode()).hexdigest()==encode(s)["sha256"]
     with tempfile.TemporaryDirectory() as d:
         p=Path(d)/"state.json";emit(p,s);assert json.loads(p.read_text())==encode(s)
-    bad=build(now,lambda *a,**k: {},lambda:{"status":"UNAVAILABLE","events":[]},lambda now:{"items":[],"degraded":True})
+    bad=build(now,lambda *a,**k: {},lambda:{"status":"UNAVAILABLE","events":[]},lambda now:{"items":[],"degraded":True},lambda now:{"status":"UNAVAILABLE","fx_status":"UNAVAILABLE","items":[],"funds":[],"fx":[]})
     assert bad["status"]=="PARTIAL" and bad["top50"] is None and not bad["assets"]
     print("JEV offline contracts PASS")
 
@@ -326,6 +384,6 @@ def main():
     if args.self_test:self_test()
     else:
         state=build();emit(args.output,state)
-        print("JEV:",state["status"],"perp:",len(state["assets"]),"top50:",state["top50"] is not None)
+        print("JEV:",state["status"],"perp:",len(state["assets"]),"top50:",state["top50"] is not None,"iran:",len(state["iran"]["items"]),"iran_source:",state["iran"]["source"],"fx:",len(state["iran"]["fx"]),"funds:",len(state["iran"]["funds"]),"iran_errors:",state["iran"]["errors"])
 
 if __name__=="__main__":main()

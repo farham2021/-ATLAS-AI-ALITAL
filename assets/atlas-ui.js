@@ -33,7 +33,11 @@ window.atlasDeskPublic=async(path)=>{
   const spot=(s.top50?.items||[]).map(x=>({symbol:x.symbol,price:x.price_usd,captured_at:x.price_at,source:"CoinGecko"}));
   const metals=Object.values(s.metals||{}).filter(x=>["OK","STALE"].includes(x.status)).map(x=>({symbol:x.symbol,price:x.latest_price,unit:x.unit,captured_at:x.latest_at,source:x.source}));
   const cycles=["HOURLY","DEEP4H","DAILY16","NIGHTLY23"].map(cycle=>({cycle,completed_at:null}));
-  if(key==="/api/overview")return reply({status:"DEGRADED",unavailable_sources:["Iran/FX","production reports","confirmed signals","private data"],checked_at:s.ts_utc,cycles,alerts:[],crypto:spot,iran:[],metals,mtf:[],deep:[],opportunities:[]});
+  const ir=s.iran||{}, iran=Array.isArray(ir.items)?ir.items:[], fx=Array.isArray(ir.fx)?ir.fx:[];
+  const unavailable=[...(!iran.length?["Iran stocks"]:[]),...(!fx.length?["Iran FX"]:[]),...(!spot.length?["crypto ranking"]:[]),"production reports","confirmed signals"];
+  if(key==="/api/overview")return reply({status:"DEGRADED",unavailable_sources:unavailable,checked_at:s.ts_utc,cycles,alerts:[],crypto:spot,iran,iran_status:ir.status,iran_source:ir.source,iran_fx:fx,iran_funds:ir.funds||[],metals:[...metals,...fx],mtf:[],deep:[],opportunities:[]});
+  if(key==="/api/iran-funds")return iran.length?reply({status:ir.status,items:ir.funds||[],latest_at:ir.retrieved_at,source:ir.source}):missing("Iran funds unavailable");
+  if(key==="/api/iran-market")return iran.length||fx.length?reply(ir):missing("Iran market unavailable");
   if(key==="/api/status")return reply({status:"DEGRADED",checked_at:s.ts_utc,cycles,alerts:[],source:"JEV public snapshot; production status unavailable"});
   if(key==="/api/metals-analysis")return reply(await window.atlasJevMetal(url.searchParams.get("symbol")||"XAUUSD"));
   if(key==="/api/us-markets")return s.us?reply(s.us):missing("US catalog unavailable");
