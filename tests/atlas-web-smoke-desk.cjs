@@ -36,7 +36,23 @@ else (async()=>{
    await b.click();if(id!==({markets:'charts',ai:'radar',macro:'news',home:'futures'})[group])await page.locator('#nav button[data-tab="'+id+'"]').click();
    await page.locator('#'+id).waitFor({state:'visible'});
   }
-  assert.equal(await page.locator('#atlas-primary-nav button').count(),4);await page.locator('#futures').waitFor({state:'visible'});
+  // Test actual menu visibility and unique coverage, rather than source-code substrings.
+  const groups={home:['futures','home','opportunities','portfolio','laboratory'],markets:['charts','crypto','metals','iran','us'],macro:['news'],ai:['radar','operations','reports','alerts']};
+  assert.equal(await page.locator('#atlas-primary-nav button').count(),4);
+  await page.locator('#futures').waitFor({state:'visible'});
+  assert.equal(await page.locator('footer').count(),1);
+  assert.match(await page.locator('footer').innerText(),/Paper Only/);
+  for(const [group,ids] of Object.entries(groups)){
+   await page.locator('#atlas-primary-nav button[data-group="'+group+'"]').click();
+   assert.equal(await page.locator('#atlas-primary-nav button[data-group="'+group+'"]').getAttribute('aria-selected'),'true');
+   assert.equal(await page.locator('#nav').isVisible(),ids.length>1);
+   const visible=await page.locator('#nav button').evaluateAll(bs=>bs.filter(b=>!b.hidden).map(b=>b.dataset.tab));
+   assert.deepEqual([...visible].sort(),[...ids].sort());
+   for(const id of ids){assert.equal(await page.locator('#'+id).count(),1);}
+   await page.locator('#'+ids[0]).waitFor({state:'visible'});
+   for(const id of Object.values(groups).flat().filter(id=>id!==ids[0]))assert(!(await page.locator('#'+id).isVisible()),'inactive panel visible: '+id);
+  }
+  await tab('futures','home');
   await page.waitForFunction(()=>document.querySelector('#jev-mtf-matrix').textContent.includes('CROWDED_LONG'));
   await page.waitForFunction(()=>document.querySelector('#jev-mtf-matrix').textContent.includes('CROWDED_LONG'));
   assert.match(await page.locator('#jev-mtf-matrix tr[data-symbol="BTC"]').innerText(),/ALIGNED.*0\.04.*1,000,000.*CROWDED_LONG/s);

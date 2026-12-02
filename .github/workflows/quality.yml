@@ -6,7 +6,10 @@ on:
       - "**.py"
       - "supabase/functions/**"
       - "atlas-dashboard.html"
-      - "docs/index.html"
+      - "docs/**"
+      - "index.html"
+      - "jev.html"
+      - "tests/atlas-web-smoke-desk.cjs"
       - "assets/**"
       - ".github/workflows/quality.yml"
   push:
@@ -15,7 +18,10 @@ on:
       - "**.py"
       - "supabase/functions/**"
       - "atlas-dashboard.html"
-      - "docs/index.html"
+      - "docs/**"
+      - "index.html"
+      - "jev.html"
+      - "tests/atlas-web-smoke-desk.cjs"
       - "assets/**"
       - ".github/workflows/quality.yml"
   workflow_dispatch:
@@ -61,24 +67,78 @@ jobs:
         run: python -m py_compile bot.py atlas_schedule_guard.py atlas_futures_backtest_18m.py atlas_futures_costs.py
       - name: Offline safety tests
         run: python -m unittest -v test_atlas_futures_png.py test_atlas_scheduler_safety.py test_atlas_telegram_receipts.py
-      - name: Public dashboard contract
+      - name: Validate ATLAS JEV architecture and Pages integrity (offline)
+        run: |
+          set -euo pipefail
+          python atlas_core.py --self-test
+          site="$(mktemp -d)"
+          trap 'rm -rf "$site"' EXIT
+          node tests/atlas-web-smoke-desk.cjs --fixture "$site/atlas_state.jev.json"
+          python atlas_core.py --replicate-site "$site"
+          python atlas_core.py --validate-site "$site"
+          ATLAS_TEST_SITE="$site" python - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          from html.parser import HTMLParser
+          from atlas_core import validate_site, SITE_STATE_PATHS
+          base=Path(os.environ["ATLAS_TEST_SITE"])
+          state=validate_site(base)
+          assert state["assets"] and len(state["top50"]["items"])==50
+          assert state["tokens_used"]==state["supabase_reads"]==0
+          class Page(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.ids=set()
+                  self.duplicates=set()
+                  self.sections=set()
+              def handle_starttag(self,tag,attrs):
+                  ident=dict(attrs).get("id")
+                  if ident:
+                      if ident in self.ids:self.duplicates.add(ident)
+                      self.ids.add(ident)
+                      if tag=="section":self.sections.add(ident)
+          for name in ("index.html","docs/index.html","docs/trading-lab.html","jev.html"):
+              path=Path(name)
+              assert path.is_file() and path.stat().st_size>100, name
+          desk=Page()
+          desk.feed(Path("docs/index.html").read_text(encoding="utf-8"))
+          required={"home","operations","laboratory","portfolio","crypto","iran","metals","radar","futures","us","news","charts","alerts","reports","opportunities"}
+          assert required <= desk.sections, sorted(required-desk.sections)
+          assert not desk.duplicates, sorted(desk.duplicates)
+          assert {"nav","jev-mtf-matrix","paperChart","fResult"} <= desk.ids
+          def must_fail(label):
+              try:validate_site(base)
+              except (ValueError,OSError,KeyError,TypeError):
+                  print("Rejected:",label)
+                  return
+              raise AssertionError("Invalid artifact accepted: "+label)
+          path=base/SITE_STATE_PATHS[2]
+          original=path.read_bytes()
+          path.unlink()
+          must_fail("missing Docs copy")
+          env=json.loads(original)
+          env["sha256"]="0"*64
+          path.write_text(json.dumps(env),encoding="utf-8")
+          must_fail("tampered SHA-256")
+          env=json.loads(original)
+          payload=json.loads(env["payload"])
+          payload["errors"]["fixture_mismatch"]="test only"
+          env["payload"]=json.dumps(payload,separators=(",",":"),ensure_ascii=False)
+          env["sha256"]=hashlib.sha256(env["payload"].encode()).hexdigest()
+          path.write_text(json.dumps(env),encoding="utf-8")
+          must_fail("valid hash but divergent copy")
+          path.write_bytes(original)
+          validate_site(base)
+          print("ATLAS JEV integrity and HTML structure PASS")
+          PY
+      - name: Legacy and private compatibility safeguards (offline)
         run: |
           python - <<'PY'
           from pathlib import Path
-          html = Path("atlas-dashboard.html").read_text(encoding="utf-8")
-          edge = Path("supabase/functions/atlas-web/index.ts").read_text(encoding="utf-8")
+          html=Path("atlas-dashboard.html").read_text(encoding="utf-8")
+          edge=Path("supabase/functions/atlas-web/index.ts").read_text(encoding="utf-8")
           assert 'Research &amp; Paper Trading Only' in html
           assert 'fa-IR-u-ca-persian' in html
-          desk = Path('docs/index.html').read_text(encoding='utf-8')
-          assert "$('nav').hidden=visible<=1" in desk
-          import re, ast
-          groups = ast.literal_eval(re.search(r"const atlasGroups=(\[.*?\]);", desk).group(1))
-          assert [g[0] for g in groups] == ["home","markets","macro","ai"]
-          ids = [name for _,_,sections in groups for name in sections]
-          assert len(ids)==len(set(ids)) and set(ids)=={"home","operations","laboratory","portfolio","crypto","iran","metals","radar","futures","us","news","charts","alerts","reports","opportunities"}
-          assert all('id="'+name+'"' in desk for name in ids)
-          assert "modelPaperRisk" in desk and "LIQUIDATION BEFORE SL" in desk
-          assert 'Not Financial Advice' in desk
           assert 'source_verified' in html
           assert '["TOP10","PERSONAL"]' in edge
           assert 'source_verified' in edge
