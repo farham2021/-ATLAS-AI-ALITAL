@@ -55,18 +55,13 @@ jobs:
               docs[path.name]=document
           def crons(name):
               return {v['cron'] for v in docs[name]['on'].get('schedule',[])}
-          expected={
-              'atlas_early_risk.yml': {'*/15 * * * *','11,41 * * * *','0 7 * * *','30 12 * * *','0 18 * * *'},
-              'atlas-paper-trade-setups.yml': {'15 1,5,9,13,17,21 * * *','20 15 * * *','35 15 * * *'},
-              'atlas-historical-backfill.yml': {'37 3 * * *','11 */4 * * *'},
-              'atlas-live-market-collector.yml': {'23 * * * *'},
-              'atlas-research-walkforward.yml': {'15 4 * * 1'},
-              'atlas-liquidity.yml': {'7,37 * * * *'},
-              'atlas_watchdog.yml': {'41 * * * *'},
-              'iran_data_plane.yml': {'17 * * * *'},
-              'atlas-futures-v2-shadow.yml': {'25 * * * *'},
-              'atlas.yml': {'17,47 * * * *','7,37 8,9,12,13,19,20 * * *'},
-          }
+          manual_only={'atlas_early_risk.yml','atlas-historical-backfill.yml','atlas-live-market-collector.yml','atlas-research-walkforward.yml','atlas_watchdog.yml','iran_data_plane.yml','atlas-futures-v2-shadow.yml','atlas.yml'}
+          expected={name:set() for name in manual_only}
+          expected.update({'atlas-paper-trade-setups.yml': {'15 1,5,9,13,17,21 * * *'},'atlas-liquidity.yml': {'7,37 * * * *'},'atlas-web-pages.yml': {'5 */4 * * *'},'atlas-api-reliability.yml': {'37 */4 * * *'}})
+          for name in manual_only:
+              assert 'workflow_dispatch' in docs[name]['on'],name
+          for name,job in [('atlas-paper-trade-setups.yml','paper-setups'),('atlas-liquidity.yml','scan'),('atlas-web-pages.yml','build')]:
+              assert 'SUPABASE_' not in yaml.dump(docs[name]['jobs'][job]),(name,job)
           for name,slots in expected.items():
               assert crons(name)==slots,(name,crons(name),slots)
           for name in ('atlas_early_risk.yml','atlas-paper-trade-setups.yml','atlas-historical-backfill.yml','atlas-connection-check.yml'):
