@@ -53,6 +53,7 @@ else (async()=>{
   await page.waitForFunction(()=>{const t=document.querySelector('#metalAnalysis').textContent;return t.includes('XAGUSD')&&t.includes('OKX perpetual')});
   await tab('us','markets');
   await page.waitForFunction(()=>document.querySelector('#usSymbol').options.length>0);
+  await page.waitForFunction(()=>document.querySelector('#us-jev-quotes').textContent.includes('TVC:SPX'));
   await page.locator('#usChartBtn').click();
   await tab('news','markets');
   await page.locator('#newsSymbol').selectOption('');
