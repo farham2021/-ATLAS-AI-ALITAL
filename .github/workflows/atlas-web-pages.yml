@@ -109,3 +109,25 @@ jobs:
         uses: actions/deploy-pages@v4
         with:
           artifact_name: github-pages
+      - uses: actions/checkout@v4
+      - name: Verify published canonical site and JEV paths
+        env:
+          PAGES_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          set -euo pipefail
+          owner="${GITHUB_REPOSITORY%%/*}"
+          repository="${GITHUB_REPOSITORY#*/}"
+          expected="https://${owner,,}.github.io/${repository}"
+          test "${PAGES_URL%/}" = "$expected"
+          for attempt in 1 2 3 4 5; do
+            if curl -fsSL --max-time 20 "$expected/" -o /tmp/atlas-root.html &&
+               curl -fsSL --max-time 20 "$expected/desk/" -o /tmp/atlas-desk.html &&
+               grep -q 'data-atlas-url-cleanup' /tmp/atlas-root.html &&
+               grep -q 'data-atlas-url-cleanup' /tmp/atlas-desk.html &&
+               python atlas_core.py --validate-live "$expected"; then
+              echo "Canonical ATLAS site verified: $expected/"
+              exit 0
+            fi
+            sleep 10
+          done
+          exit 1
