@@ -10,3 +10,7 @@ The public snapshot generator is deterministic Python; no LLM or Supabase calls.
 - The independent public zero-database view is /jev/ (source index.html). The existing complete root and /desk/ views remain available during migration. The TypeSafe remote adapter is removed, not merely disabled.
 
 - Browser CI validates a synthetic fixture only in a local test server: exactly 50 spot rows, calculator binding, zero external requests, and rejection of altered/stale JSON. Live external API health remains a separate requirement; fixture results are not live market evidence.
+
+- Global metal fallback: Yahoo Finance GC=F, SI=F, HG=F closed hourly observations, explicit COMEX futures proxy units and actual timestamps, no substitution for Iran retail or XAU/XAG spot. Legacy metals UI falls back to public hashed JEV when Supabase returns an error. Live API health remains a separate failing check when blocked.
+
+- /desk/ public routes use explicit local adapter over verified JEV only; no Supabase requests on public tabs. Private authenticated portfolio action remains separate. News RSS is provider-attributed; US market is chart catalog only. OKX XAU/XAG perpetual closed 4H candles primary, COMEX proxy fallback; neither is spot. Unsupported public datasets explicitly unavailable, not zero or confirmed. Liquidity public branch is sanitized into JEV. No OOS claims absent actual evidence.

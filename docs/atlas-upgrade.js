@@ -4,7 +4,7 @@ if(window.__atlasUiUpgradeLoaded)return;window.__atlasUiUpgradeLoaded=true;
 const SYMBOLS=['BTC','ETH','SOL','TON','SUI','LINK','XRP','ADA'];
 const EXCHANGE='wss://stream.binance.com:9443/stream?streams='+SYMBOLS.map(s=>s.toLowerCase()+'usdt@miniTicker').join('/');
 const state={ws:null,stopped:false,retry:0,lastSeen:0,quotes:new Map(),api:'unknown',cycles:'unknown',feed:'unknown',checkedAt:0,reconnectTimer:null,healthPending:false};
-const BASE='https://onnyytvtfcvlzkagijzz.supabase.co/functions/v1/atlas-web';
+
 const labels={fa:{ok:'سامانه: فعال',warn:'سامانه: هشدار',bad:'سامانه: خطا',unknown:'سامانه: در حال بررسی'},en:{ok:'System: healthy',warn:'System: warning',bad:'System: unavailable',unknown:'System: checking'}};
 const SLA={HOURLY:2.5,DEEP4H:6,DAILY16:28,NIGHTLY23:28};
 const language=()=>document.documentElement.lang==='en'?'en':'fa';
@@ -41,7 +41,7 @@ async function checkHealth(){
  state.healthPending=true;
  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),12000);
  try{
-  const response=await fetch(BASE+'/api/status',{cache:'no-store',signal:ctl.signal});
+  const response=await window.atlasDeskPublic('/api/status',{cache:'no-store',signal:ctl.signal});
   if(!response.ok)throw Error('status HTTP '+response.status);
   const data=await response.json();state.api=data.status==='DEGRADED'?'degraded':'ok';state.cycles=data.status==='DEGRADED'?'warn':evaluateCycles(data.cycles);
  }catch(_){state.api='bad';state.cycles='unknown'}

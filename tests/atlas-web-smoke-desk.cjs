@@ -1,50 +1,66 @@
-const { chromium, devices } = require('playwright');
-(async()=>{
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const {createHash}=require('node:crypto');
+function fixture(){
+ const now=new Date().toISOString();
+ const metal=(symbol,instrument,price)=>({symbol,instrument,source:'OKX perpetual',proxy:true,latest_price:price,unit:'USDT/troy oz (perpetual; NOT spot)',latest_at:now,sample_count:250,coverage_hours:996,changes:[{hours:4,status:'observed',change_pct:1,direction:'up'}],stale:false,status:'OK',ema200:price*.98,atr14:10,bias:'BULLISH',decision:'WAIT'});
+ const state={schema:'ATLAS_JEV_V3',ts_utc:now,status:'PARTIAL',tokens_used:0,supabase_reads:0,errors:{},top50:{checked_at:now,items:Array.from({length:50},(_,i)=>({rank:i+1,symbol:i===0?'BTC':'T'+i,name:'Fixture '+i,price_usd:100+i,price_at:now,price_change_24h:0}))},assets:[],metals:{XAUUSD:metal('XAUUSD','XAU-USDT-SWAP',2400),XAGUSD:metal('XAGUSD','XAG-USDT-SWAP',30)},us:{groups:{indices:['TVC:SPX'],mega_cap:['NASDAQ:AAPL'],etfs:['AMEX:SPY'],futures:['CME_MINI:ES1!']},symbols:['NASDAQ:AAPL','TVC:SPX'],mode:'external_chart',quotes_status:'NOT_INCLUDED'},news:{items:[{title:'Bitcoin fixture headline',link:'https://example.com/fixture',source:'Fixture',published:now}],sources_ok:['Fixture'],degraded:false},macro:{status:'EMPTY',fetched_at_utc:now,events:[]},liquidity:{status:'EMPTY',items:[]},oos_baseline:{status:'NOT_INCLUDED',reason:'offline test fixture only'}};
+ const payload=JSON.stringify(state);
+ return JSON.stringify({schema:state.schema,payload,sha256:createHash('sha256').update(payload).digest('hex')});
+}
+if(process.argv[2]==='--fixture'){fs.writeFileSync(process.argv[3],fixture());console.log('Synthetic test-only JEV generated');}
+else (async()=>{
+ const {chromium,devices}=require('playwright');
+ const url=process.env.ATLAS_TEST_URL||'http://127.0.0.1:8765/desk/';
+ const origin=new URL(url).origin;
  const browser=await chromium.launch({headless:true});
- const failures=[];
- for(const device of ['Desktop Chrome','iPhone 13']){
-  const context=await browser.newContext(device==='Desktop Chrome'?{viewport:{width:1365,height:900}}:{...devices['iPhone 13']});
-  const page=await context.newPage();const errors=[];
-  page.on('console',msg=>{if(msg.type()==='error'&&msg.text().includes('metals'))errors.push('console '+msg.text())});
-  page.on('response',res=>{if(res.url().includes('/api/metals-analysis'))console.log(device+' METALS HTTP '+res.status()+' '+res.url())});
-  page.on('pageerror',e=>errors.push(e.stack||e.message));
-  page.on('requestfailed',req=>{if(req.url().includes('/api/metals-analysis'))errors.push('METALS REQUEST '+req.failure()?.errorText+' '+req.url())});
-  const url=process.env.ATLAS_TEST_URL||'https://farham2021.github.io/-ATLAS-AI-ALITAL/desk/';
-  const response=await page.goto(url,{waitUntil:'domcontentloaded',timeout:45000});
-  if(!response?.ok())failures.push(device+' page HTTP '+response?.status());
-  for(const id of ['nav','us','news','charts','metals','metalSymbol','metalTf','metalAnalyze','metalAnalysis','usSymbol','newsSymbol','chartSymbol','usChartBtn','newsLoad','chartShow']) {
-   if(await page.locator('#'+id).count()!==1)failures.push(device+' missing '+id);
+ try{
+ for(const [name,opts] of [['Desktop Chrome',{viewport:{width:1365,height:900}}],['iPhone 13',devices['iPhone 13']]]){
+  const context=await browser.newContext(opts),page=await context.newPage(),supabase=[],errors=[],snapshots=[];
+  page.on('request',req=>{const u=new URL(req.url());if(u.hostname.endsWith('.supabase.co'))supabase.push(u.href);if(u.pathname.endsWith('/atlas_state.jev.json'))snapshots.push(u.href)});
+  page.on('pageerror',e=>errors.push(e.message));
+  // Block external network so a regression cannot issue real DB traffic.
+  await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
+  const response=await page.goto(url,{waitUntil:'domcontentloaded'});
+  assert(response.ok());
+  await page.waitForFunction(()=>document.querySelectorAll('#cryptolist .row').length===50);
+  async function tab(id,group){
+   const b=page.locator('#atlas-primary-nav button[data-group="'+group+'"]');
+   await b.click();if(id!==({markets:'crypto',ai:'radar',lab:'laboratory',home:'home'})[group])await page.locator('#nav button[data-tab="'+id+'"]').click();
+   await page.locator('#'+id).waitFor({state:'visible'});
   }
-  await page.waitForTimeout(4000);
-  for(const [tab,button,output] of [['metals','metalAnalyze','metalAnalysis'],['us','usChartBtn','usChart'],['charts','chartShow','tvChart'],['news','newsLoad','newsRows']]){
-   const primary=page.locator('#atlas-primary-nav button[data-group="markets"]');
-   if(await primary.count()){await primary.click({timeout:10000});}
-   else {const all=page.locator('#atlas-ui-groups button').first();if(await all.count())await all.click();}
-   const tabButton=page.locator('#nav button[data-tab="'+tab+'"]');
-   await tabButton.waitFor({state:'visible',timeout:10000});
-   await tabButton.click({timeout:10000});
-   await page.locator('#'+tab).waitFor({state:'visible',timeout:10000});
-   await page.locator('#'+button).click();
-   await page.waitForTimeout(2500);
-   if(!(await page.locator('#'+output).isVisible()))failures.push(device+' hidden '+output);
-   if(tab==='metals'){await page.waitForFunction(()=>{const t=document.querySelector('#metalAnalysis')?.textContent||'';return /XAUUSD|XAGUSD|ناموفق|unavailable|نماد فلزی|No metal symbols/.test(t)},null,{timeout:18000}).catch(()=>{});const txt=await page.locator('#metalAnalysis').innerText();if(!txt.includes('XAUUSD')&&!txt.includes('XAGUSD'))failures.push(device+' metals analysis missing selected symbol: '+txt.slice(0,180));if(txt.includes('ناموفق')||txt.includes('unavailable'))console.warn(device+' metals panel degraded: '+txt.slice(0,200));}
-  }
-  const api=await page.request.get('https://onnyytvtfcvlzkagijzz.supabase.co/functions/v1/atlas-web/api/us-markets');
-  if(!api.ok())console.warn(device+' US API degraded '+api.status());
-  const metalApi=await page.request.get('https://onnyytvtfcvlzkagijzz.supabase.co/functions/v1/atlas-web/api/metals-analysis?symbol=XAUUSD',{headers:{Origin:'http://127.0.0.1:8765'}}).catch(e=>({error:e.message}));
-  if(metalApi.error)console.warn(device+' metal API unavailable '+metalApi.error);
-  else {const body=await metalApi.text();console.log(device+' METAL API direct '+metalApi.status()+' CORS '+metalApi.headers()['access-control-allow-origin']+' '+body.slice(0,240));if(!metalApi.ok())console.warn(device+' metal API degraded '+metalApi.status()+' '+body.slice(0,180));}
-  const news=await page.request.get('https://onnyytvtfcvlzkagijzz.supabase.co/functions/v1/atlas-web/api/crypto-news?symbol=BTC');
-  if(!news.ok())console.warn(device+' news API degraded '+news.status());
-  else {const data=await news.json();if(!Array.isArray(data.items))failures.push(device+' malformed news response')}
-  await page.locator('#language').selectOption('en');await page.waitForTimeout(1500);
-  const localeCheck=await page.evaluate(()=>({en:document.documentElement.lang,utc:fmt('2026-11-13T16:26:08Z'),fa:(()=>{const saved=currentLang;currentLang='fa';const v=fmt('2026-11-13T16:26:08Z');currentLang=saved;return v})()}));
-  if(localeCheck.en!=='en'||!localeCheck.utc.includes('2026')||!localeCheck.utc.includes('UTC')||!localeCheck.fa.includes('تهران'))failures.push(device+' locale '+JSON.stringify(localeCheck));
-  await page.screenshot({path:'atlas-'+device.replaceAll(' ','-')+'.png',fullPage:true});
-  failures.push(...errors.filter(x=>!/(TradingView|widget|network|fetch|Failed to load)/i.test(x)).map(x=>device+' JS '+x));
+  await tab('crypto','markets');
+  assert.match(await page.locator('#cryptolist').innerText(),/BTC/);
+  await tab('metals','markets');
+  await page.locator('#metalSymbol').selectOption('XAUUSD');
+  await page.locator('#metalTf').selectOption('4h');
+  await page.locator('#metalAnalyze').click();
+  await page.waitForFunction(()=>{const t=document.querySelector('#metalAnalysis').textContent;return t.includes('XAUUSD')&&t.includes('OKX perpetual')&&/2,400|2400/.test(t)});
+  await page.locator('#metalSymbol').selectOption('XAGUSD');
+  await page.waitForFunction(()=>{const t=document.querySelector('#metalAnalysis').textContent;return t.includes('XAGUSD')&&t.includes('OKX perpetual')});
+  await tab('us','markets');
+  await page.waitForFunction(()=>document.querySelector('#usSymbol').options.length>0);
+  await page.locator('#usChartBtn').click();
+  await tab('news','markets');
+  await page.locator('#newsSymbol').selectOption('');
+  await page.locator('#newsLoad').click();
+  await page.waitForFunction(()=>document.querySelector('#newsRows').textContent.includes('Bitcoin fixture headline'));
+  await tab('charts','markets');await page.locator('#chartShow').click();
+  await tab('radar','ai');assert.match(await page.locator('#desk-jev-oos').innerText(),/NOT_INCLUDED/);
+  await tab('operations','ai');await page.locator('#opsRefresh').click();
+  await page.waitForFunction(()=>document.querySelector('#opsService').textContent.includes('JEV snapshot'));
+  await tab('reports','ai');await page.locator('#reportLoad').click();
+  await tab('futures','lab');
+  await page.locator('#language').selectOption('en');
+  const locale=await page.evaluate(()=>({en:document.documentElement.lang,utc:fmt('2026-11-13T16:26:08Z'),fa:(()=>{const old=currentLang;currentLang='fa';const v=fmt('2026-11-13T16:26:08Z');currentLang=old;return v})()}));
+  assert.equal(locale.en,'en');assert.match(locale.utc,/2026.*UTC/);assert.match(locale.fa,/تهران/);
+  assert.equal(supabase.length,0,name+' unexpected Supabase calls: '+supabase.join(', '));
+  assert(snapshots.length>0,'JEV snapshot never fetched');
+  assert.equal(errors.length,0,name+' page errors: '+errors.join('; '));
+  assert(!((await page.locator('body').innerText()).includes('HTTP 402')));
+  await page.screenshot({path:'atlas-desk-'+name.replaceAll(' ','-')+'.png',fullPage:true});
+  console.log(name+': PASS (50 asset rows, actual fixture XAU/XAG values, US catalog, news, OOS status, 0 Supabase requests)');
   await context.close();
  }
- await browser.close();
- if(failures.length){console.error(failures.join('\n'));process.exit(1)}
- console.log('Desktop and iPhone emulation passed, including API and UI smoke tests');
+ }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exit(1)});

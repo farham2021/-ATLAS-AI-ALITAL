@@ -6,23 +6,13 @@
   async function refresh() {
     const id = ++request, tf = select.value, en = document.documentElement.lang === 'en';
     try {
-      const res = await fetch('https://onnyytvtfcvlzkagijzz.supabase.co/rest/v1/rpc/atlas_liquidity_latest', {
-        method:'POST', headers:{apikey:'sb_publishable_AHQ4m_CkIrq5nZk_WJbnkQ_KwxMDnE6', 'Content-Type':'application/json'},
-        body:JSON.stringify({p_timeframe:tf}),signal:AbortSignal.timeout(10000),cache:'no-store'
-      });
-      let rows;
-      const fallback=res.status===402;
-      if (fallback) {
-        const feed=await fetch('https://raw.githubusercontent.com/farham2021/-ATLAS-AI-ALITAL/atlas-market-feed/latest.json',{cache:'no-store',signal:AbortSignal.timeout(10000)});
-        if (!feed.ok) throw Error();
-        rows=(await feed.json()).filter(row=>row.timeframe===tf);
-      } else {
-        if (!res.ok) throw Error();
-        rows=await res.json();
-      }
+      const state=await window.atlasJevState();
+      if(state.liquidity?.status!=="OK")throw Error("JEV liquidity unavailable");
+      const rows=state.liquidity.items.filter(row=>row.timeframe===tf);
+      const fallback=true;
       if (id !== request) return;
       out.replaceChildren();
-      if (fallback) out.textContent=en?'Backup market feed · Telegram delivery unverified':'دادهٔ پشتیبان بازار · ارسال تلگرام تأیید نشده است';
+      if (fallback) out.textContent=en?'JEV public feed · Telegram delivery unverified':'دادهٔ عمومی JEV · ارسال تلگرام تأیید نشده است';
       for (const r of rows) {
         const d = r.details, line = document.createElement('p');
         const age = Date.now()-Date.parse(r.candle_close);
