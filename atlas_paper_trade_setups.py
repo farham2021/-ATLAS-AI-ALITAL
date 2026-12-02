@@ -110,9 +110,9 @@ def main():
      from matplotlib.backends.backend_agg import FigureCanvasAgg
      fig,ax=plt.subplots(figsize=(14,max(4,2+0.35*min(len(outputs),30))),dpi=140)
      ax.axis("off")
-     headers=["Asset","TF","Research side","Price","Entry","SL","TP1","TP2"]
+     headers=["Asset","TF","Status / side","Price","Entry","SL","TP1","TP2"]
      def fmt(v):return "" if v is None else f"{v:.7g}" if isinstance(v,(float,int)) else str(v)
-     cells=[[fmt(x.get(k)) for k in ("symbol","tf","side","price","entry","sl","tp1","tp2")] for x in outputs[:30]]
+     cells=[[fmt(x.get("symbol")),fmt(x.get("tf")),x["side"]+" (research)" if x["status"]=="RESEARCH_ONLY" else x["status"],*[fmt(x.get(k)) for k in ("price","entry","sl","tp1","tp2")]] for x in outputs[:30]]
      if not cells:cells=[["NO DATA"]+[""]*7]
      table=ax.table(cellText=cells,colLabels=headers,loc="center",cellLoc="center")
      table.auto_set_font_size(False);table.set_fontsize(9);table.scale(1,1.4)
@@ -135,12 +135,13 @@ def main():
                 mid=result.get("result",{}).get("message_id")
                 if not mid:raise RuntimeError("Telegram receipt missing")
                 receipts.append({"destination_index":index,"method":method,"message_id":mid})
+                (out/"telegram_receipts.json").write_text(json.dumps(receipts),encoding="utf-8")
             for part in [msg[i:i+3500] for i in range(0,len(msg),3500)]:
                 result=request("https://api.telegram.org/bot"+token+"/sendMessage",data=urllib.parse.urlencode({"chat_id":chat,"text":part}).encode())
                 mid=result.get("result",{}).get("message_id")
                 if not result.get("ok") or not mid:raise RuntimeError("Telegram send rejected")
                 receipts.append({"destination_index":index,"method":"sendMessage","message_id":mid})
-            (out/"telegram_receipts.json").write_text(json.dumps(receipts),encoding="utf-8")
+                (out/"telegram_receipts.json").write_text(json.dumps(receipts),encoding="utf-8")
         print("Telegram acknowledged:",len(receipts),"messages")
     else:print("Telegram disabled; local artifacts only")
 

@@ -34,3 +34,18 @@ class PaperJEVTests(unittest.TestCase):
         env=encode({"schema":"ATLAS_JEV_V3"})
         env["sha256"]="0"*64
         with self.assertRaises(ValueError):validate_snapshot(json.dumps(env),now=self.now)
+
+    def test_end_to_end_offline(self):
+        import json, tempfile, os
+        from pathlib import Path
+        from unittest.mock import patch
+        from atlas_paper_trade_setups import main
+        state={"schema":"ATLAS_JEV_V3","market":"PERPETUAL_4H_RESEARCH","ts_utc":self.now.isoformat(),"tokens_used":0,"supabase_reads":0,"status":"PARTIAL","assets":[self.row],"metals":{s:{"symbol":s,"status":"UNAVAILABLE"} for s in ("XAUUSD","XAGUSD")},"iran":{"items":[],"funds":[],"fx":[]},"us":{"symbols":[]},"macro":{"events":[]},"radar":{},"oos_baseline":{},"news":{},"errors":{},"reports":{c:{"status":"NO_DATA","rows":[]} for c in ("HOURLY","DEEP4H","DAILY16","NIGHTLY23")}}
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"state.json";p.write_text(json.dumps(encode(state)))
+            out=Path(d)/"out"
+            with patch("sys.argv",["paper","--state",str(p),"--output",str(out)]),patch("atlas_paper_trade_setups.utc_now",return_value=self.now),patch.dict(os.environ,{"ATLAS_PAPER_TELEGRAM":"0"}),patch("urllib.request.urlopen",side_effect=AssertionError("network forbidden")):
+                main()
+            self.assertTrue((out/"atlas_paper_setups.png").read_bytes().startswith(b"\x89PNG"))
+            self.assertEqual(json.loads((out/"atlas_paper_setups.json").read_text())["counts"]["RESEARCH_ONLY"],1)
+            self.assertIn("UNAVAILABLE",(out/"atlas_paper_setups.csv").read_text(encoding="utf-8-sig"))
