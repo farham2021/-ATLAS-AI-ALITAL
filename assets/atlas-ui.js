@@ -238,3 +238,48 @@ document.addEventListener('DOMContentLoaded',()=>{
   load();
   window.setInterval(load, 30 * 60 * 1000);
 })();
+;
+/* Independent JEV market view: only same-origin hashed JSON. */
+(()=>{
+"use strict";
+function cell(row,v){const td=document.createElement("td");td.textContent=v==null?"—":String(v);row.append(td);return td}
+function fmt(v){return typeof v==="number"&&Number.isFinite(v)?String(Number(v.toPrecision(8))):"—"}
+function select(symbol,side,entry,stop,target){
+ const p=document.getElementById("jev-chart");if(p){p.href="https://www.tradingview.com/chart/?symbol="+encodeURIComponent(symbol);p.textContent="TradingView: "+symbol}
+ if(side==="LONG"||side==="SHORT"){document.getElementById("jev-entry").value=entry;document.getElementById("jev-sl").value=stop;document.getElementById("jev-tp").value=target;document.getElementById("jev-side").value=side}
+ else{for(const id of ["jev-entry","jev-sl","jev-tp"])document.getElementById(id).value="";document.getElementById("jev-side").value="WAIT"}
+ document.getElementById("jev-size").textContent="—";
+}
+async function load(){
+ const status=document.getElementById("jev-status");if(!status)return;
+ const body=document.getElementById("jev-spot-rows");body.replaceChildren();
+ try{
+  const s=await window.atlasJevState();
+  status.textContent=s.status+" | "+s.ts_utc+" | "+Object.keys(s.errors||{}).length+" unavailable sources | 0 LLM tokens / 0 Supabase reads in this view";
+  const items=s.top50?.items||[];
+  if(items.length!==50){document.getElementById("jev-spot-status").textContent="CoinGecko ranking unavailable / داده رتبه‌بندی موجود نیست";}
+  else document.getElementById("jev-spot-status").textContent="CoinGecko snapshot · "+s.top50.checked_at+" · Spot price, no entry/SL signals";
+  for(const a of items){
+   const tr=document.createElement("tr");cell(tr,a.rank);cell(tr,a.symbol);cell(tr,a.name);cell(tr,fmt(a.price_usd));cell(tr,a.price_change_24h==null?"—":fmt(a.price_change_24h)+"%");
+   const td=cell(tr,"");const btn=document.createElement("button");btn.type="button";btn.textContent="Chart";btn.onclick=()=>select("BINANCE:"+a.symbol+"USDT","WAIT");td.append(btn);body.append(tr)
+  }
+  const perp=document.querySelector("#atlas-jev-perp tbody");
+  if(perp)for(const tr of perp.rows){const sym=tr.cells[0]?.textContent;const a=s.assets.find(x=>x.symbol===sym);if(!a)continue;const td=cell(tr,"");const btn=document.createElement("button");btn.type="button";btn.textContent="Chart / Calc";btn.onclick=()=>{const age=Date.now()-Date.parse(a.candle_closed_at),side=tr.cells[2]?.textContent,valid=age>=-300000&&age<=5*3600000&&["LONG","SHORT"].includes(side)&&[a.entry,a.sl,a.tp2].every(v=>Number.isFinite(v)&&v>0);select("OKX:"+a.symbol+"USDT.P",valid?side:"WAIT",a.entry,a.sl,a.tp2)};td.append(btn)}
+  document.getElementById("jev-oos").textContent=s.oos_baseline.status+": "+s.oos_baseline.reason;
+ }catch(e){status.textContent="JEV unavailable / خروجی معتبر در دسترس نیست";document.getElementById("jev-spot-status").textContent="—"}
+}
+document.addEventListener("DOMContentLoaded",()=>{
+ if(!document.getElementById("jev-status"))return;
+ load();
+ const form=document.getElementById("jev-calc");
+ form.addEventListener("submit",e=>{
+  e.preventDefault();
+  const v=id=>Number(document.getElementById(id).value);
+  const equity=v("jev-equity"),risk=v("jev-risk"),entry=v("jev-entry"),sl=v("jev-sl"),tp=v("jev-tp"),side=document.getElementById("jev-side").value;
+  const out=document.getElementById("jev-size");
+  if(![equity,risk,entry,sl,tp].every(x=>Number.isFinite(x)&&x>0)||risk>1.5||!(side==="LONG"?sl<entry&&entry<tp:side==="SHORT"?tp<entry&&entry<sl:false)){out.textContent="Invalid or missing plan / ورود نامعتبر";return}
+  const rr=Math.abs(tp-entry)/Math.abs(entry-sl);if(rr<2){out.textContent="RR < 2";return}
+  const units=Math.min(equity*risk/100/Math.abs(entry-sl),equity*3/entry);out.textContent="Paper quantity: "+fmt(units)+" | Notional: "+fmt(units*entry)+" USD | RR: "+fmt(rr)+" | Fees and slippage excluded";
+ });
+});
+})();

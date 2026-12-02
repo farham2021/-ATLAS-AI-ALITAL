@@ -38,6 +38,33 @@ def num(v):
     except (ValueError,TypeError,OverflowError):
         return None
 
+def judge(opportunity, *, fresh_closed_candle=False):
+    """Return research-only verdict. Never promote, trade, or replace existing gates."""
+    p = opportunity.get("trade_plan") or {}
+    side = p.get("direction")
+    entry, stop, target = (num(p.get(k)) for k in ("entry", "stop_loss", "tp2"))
+    reasons = []
+    rr = None
+    if not fresh_closed_candle:
+        reasons.append("STALE_OR_MISSING_CANDLE")
+    if side not in ("LONG", "SHORT") or any(v is None or v <= 0 for v in (entry, stop, target)):
+        reasons.append("INVALID_PLAN")
+    elif side == "LONG" and stop < entry < target:
+        rr = (target - entry) / (entry - stop)
+    elif side == "SHORT" and target < entry < stop:
+        rr = (entry - target) / (stop - entry)
+    else:
+        reasons.append("INVALID_PRICE_ORDER")
+    if rr is not None and (not math.isfinite(rr) or rr + 1e-8 < 2):
+        reasons.append("RR_BELOW_2")
+    if opportunity.get("executable") is not True:
+        reasons.append("NOT_EXECUTABLE")
+    result = {"version": "atlas-jev-deterministic-v3", "shadow_only": True, "local_verdict": "REJECT" if reasons else "PASS",
+              "reason_codes": reasons, "rr": round(rr, 6) if rr is not None and math.isfinite(rr) else None,
+              "jev": {"status": "SKIPPED_LOCAL_GATE" if reasons else "LOCAL_ONLY"}}
+    result["tokens_used"] = 0
+    return result
+
 def get(url, params, headers=None):
     req=urllib.request.Request(url+"?"+urllib.parse.urlencode(params),headers={"Accept":"application/json","User-Agent":"ATLAS-JEV/3.0",**(headers or {})})
     with urllib.request.urlopen(req,timeout=12) as res:

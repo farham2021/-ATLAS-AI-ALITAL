@@ -5,6 +5,7 @@ on:
   pull_request:
     paths:
       - 'atlas_core.py'
+      - 'index.html'
       - 'assets/atlas-ui.js'
       - 'atlas-dashboard.html'
       - '.github/workflows/atlas-web-pages.yml'
@@ -12,6 +13,7 @@ on:
     branches: [main]
     paths:
       - 'atlas_core.py'
+      - 'index.html'
       - 'docs/**'
       - 'assets/**'
       - 'atlas-dashboard.html'
@@ -42,8 +44,9 @@ jobs:
       - name: Prepare combined static site
         run: |
           rm -rf _site
-          mkdir -p _site/assets _site/desk
+          mkdir -p _site/assets _site/desk _site/jev
           cp atlas-dashboard.html _site/index.html
+          cp index.html _site/jev/index.html
           cp atlas-dashboard.html _site/atlas-dashboard.html
           cp -a assets/. _site/assets/
           cp -a docs/. _site/desk/
@@ -65,7 +68,7 @@ jobs:
         run: python atlas_coinglass_snapshot.py _site/coinglass_snapshot.json
 
       - name: Validate generated site
-        run: test -s _site/index.html && test -s _site/desk/index.html
+        run: test -s _site/index.html && test -s _site/desk/index.html && test -s _site/jev/index.html
       - if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.deploy == true)
         uses: actions/configure-pages@v5
       - if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.deploy == true)

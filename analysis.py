@@ -607,7 +607,7 @@ def enrich_result(result: Dict[str, Any]) -> Dict[str, Any]:
         'engine': ENGINE_VERSION
     }
     r['opportunity_shadow_only'] = True
-    from atlas.intelligence.jev_core import judge
+    from atlas_core import judge
     r['jev_judge'] = judge(o, fresh_closed_candle=_closed_rows_fresh(rows, 12))
     if os.environ.get('ATLAS_PROFESSIONAL_SHADOW_ENABLED', '1') == '1':
         r['professional_monitor'] = _professional_shadow(r)

@@ -110,8 +110,6 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
           ATLAS_VERSION: "ATLAS v12 MULTI-ASSET"
-          ATLAS_JEV_ENABLED: "0"
-          ATLAS_JEV_MAX_CALLS_PER_RUN: "0"
           ATLAS_ENGINE: BOTH
           ATLAS_SCHEDULED_CADENCE: workflow
           ATLAS_RUN_MODE: ANALYSIS

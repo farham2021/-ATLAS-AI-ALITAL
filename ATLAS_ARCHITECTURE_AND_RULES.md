@@ -6,3 +6,5 @@ The public snapshot generator is deterministic Python; no LLM or Supabase calls.
 - OOS evidence stays separate; existing 18-month workflow checks coverage and funding; scenario costs never count as empirical acceptance. No fake baseline on first launch.
 - Only independent public JEV sections have zero DB reads; existing canonical Top50 API is retained with JEV fallback and other existing live/public views still use their APIs. No private information is placed in the public JSON.
 - Do not delete operational files until import, workflow, data and UI contracts have passed. Git history retains rollback. All execution remains PAPER.
+
+- The independent public zero-database view is /jev/ (source index.html). The existing complete root and /desk/ views remain available during migration. The TypeSafe remote adapter is removed, not merely disabled.
