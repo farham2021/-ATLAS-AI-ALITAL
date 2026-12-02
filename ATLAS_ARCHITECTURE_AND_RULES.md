@@ -1,0 +1,12 @@
+# ATLAS JEV Core (JSON Event state, not TypeSafe/Jev)
+The public snapshot generator is deterministic Python; no LLM or Supabase calls. CoinGecko spot ranking and OKX SWAP 4H research are separate products. Missing or stale data is explicitly unavailable; do not promote research to a trade. Existing production signal, risk, paper, Telegram, Iran and private journal contracts remain unchanged.
+- `atlas_core.py --self-test`: offline deterministic fixtures. `atlas_core.py --output _site/atlas_state.jev.json`: public state. SHA-256 covers the exact UTF-8 payload, not a signature; browser verifies the same bytes. JSON is deployed as an artifact, not committed every cycle.
+- `assets/atlas-ui.js`: verified same-origin JSON loader, market research view, legacy asset bridge and macro view.
+- Existing Pages workflow runs every four hours and builds only the explicit public site. PR runs offline tests without API secrets or deployment. No provider data is invented.
+- OOS evidence stays separate; existing 18-month workflow checks coverage and funding; scenario costs never count as empirical acceptance. No fake baseline on first launch.
+- Only independent public JEV sections have zero DB reads; existing canonical Top50 API is retained with JEV fallback and other existing live/public views still use their APIs. No private information is placed in the public JSON.
+- Do not delete operational files until import, workflow, data and UI contracts have passed. Git history retains rollback. All execution remains PAPER.
+
+- The independent public zero-database view is /jev/ (source index.html). The existing complete root and /desk/ views remain available during migration. The TypeSafe remote adapter is removed, not merely disabled.
+
+- Browser CI validates a synthetic fixture only in a local test server: exactly 50 spot rows, calculator binding, zero external requests, and rejection of altered/stale JSON. Live external API health remains a separate requirement; fixture results are not live market evidence.

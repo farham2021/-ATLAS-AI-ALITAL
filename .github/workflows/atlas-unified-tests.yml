@@ -7,14 +7,20 @@ on:
       - '**/*.py'
       - 'tests/**'
       - 'web/*.mjs'
-      - '.github/workflows/atlas-unified-tests.yml'
+      - 'research/*.cjs'
+      - 'assets/*.mjs'
+      - 'requirements*.txt'
+      - '.github/workflows/**'
   push:
     branches: [main]
     paths:
       - '**/*.py'
       - 'tests/**'
       - 'web/*.mjs'
-      - '.github/workflows/atlas-unified-tests.yml'
+      - 'research/*.cjs'
+      - 'assets/*.mjs'
+      - 'requirements*.txt'
+      - '.github/workflows/**'
 
 permissions:
   contents: read
@@ -36,7 +42,52 @@ jobs:
       - name: Install test dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt pytest
+          python -m pip install -r requirements.txt pytest PyYAML==6.0.2
+      - name: Validate workflow routing and scheduling contracts
+        run: |
+          python - <<'PY'
+          import pathlib, yaml, re
+          root=pathlib.Path('.github/workflows')
+          docs={}
+          for path in sorted(root.glob('*.yml')):
+              document=yaml.load(path.read_text(),Loader=yaml.BaseLoader)
+              assert isinstance(document,dict) and 'on' in document and document.get('jobs'),path
+              docs[path.name]=document
+          def crons(name):
+              return {v['cron'] for v in docs[name]['on'].get('schedule',[])}
+          expected={
+              'atlas_early_risk.yml': {'*/15 * * * *','11,41 * * * *','0 7 * * *','30 12 * * *','0 18 * * *'},
+              'atlas-paper-trade-setups.yml': {'15 1,5,9,13,17,21 * * *','20 15 * * *','35 15 * * *'},
+              'atlas-historical-backfill.yml': {'37 3 * * *','11 */4 * * *'},
+              'atlas-live-market-collector.yml': {'23 * * * *'},
+              'atlas-research-walkforward.yml': {'15 4 * * 1'},
+              'atlas-liquidity.yml': {'7,37 * * * *'},
+              'atlas_watchdog.yml': {'41 * * * *'},
+              'iran_data_plane.yml': {'17 * * * *'},
+              'atlas-futures-v2-shadow.yml': {'25 * * * *'},
+              'atlas.yml': {'17,47 * * * *','7,37 8,9,12,13,19,20 * * *'},
+          }
+          for name,slots in expected.items():
+              assert crons(name)==slots,(name,crons(name),slots)
+          for name in ('atlas_early_risk.yml','atlas-paper-trade-setups.yml','atlas-historical-backfill.yml','atlas-connection-check.yml'):
+              doc=docs[name]
+              opts=doc['on']['workflow_dispatch']['inputs']['task']['options']
+              jobs=doc['jobs']
+              for task in opts:
+                  matching=[n for n,j in jobs.items() if f"inputs.task == '{task}'" in j.get('if','')]
+                  assert len(matching)==1,(name,task,matching)
+              for cron in crons(name):
+                  matching=[n for n,j in jobs.items() if f"github.event.schedule == '{cron}'" in j.get('if','')]
+                  assert len(matching)==1,(name,cron,matching)
+          manual=docs['atlas-connection-check.yml']
+          assert manual['on']['workflow_dispatch']['inputs']['task']['default']=='connection_check'
+          risk=docs['atlas_early_risk.yml']
+          assert risk['on']['workflow_dispatch']['inputs']['task']['default']=='csv_dry_run'
+          csv=next(s for s in risk['jobs']['csv-alerts']['steps'] if s.get('name')=='Live three-session digest')
+          assert csv['if']=="github.event_name == 'schedule' || inputs.task == 'csv_live'"
+          assert docs['atlas-web-pages.yml']['jobs']['deploy']['if'].startswith("github.ref == 'refs/heads/main'")
+          print(f'Validated {len(docs)} workflow definitions and dispatch/schedule routing')
+          PY
       - name: Run all pytest-discoverable tests
         run: python -m pytest -q --junitxml=python-test-results.xml
       - name: Upload Python results
@@ -58,9 +109,7 @@ jobs:
           node-version: '22'
       - name: Run Node unit suites (browser smoke stays in dedicated E2E workflows)
         run: |
-          node --test tests/*.test.cjs web/test_atlas_quant_risk_v4.mjs
+          node --test tests/*.test.cjs
+          node web/test_atlas_quant_risk_v4.mjs
 
-# Existing production, shadow, browser E2E and data-backfill workflows are
-# intentionally retained: they have distinct secrets, schedules and side effects.
-# Consolidation here means one entry point for offline unit tests, not deletion
-# of unique tests or migration of scheduled operational jobs.
+# All Python and Node unit tests run here, including paper, quant and portfolio shadow.

@@ -1,10 +1,22 @@
 name: ATLAS Web E2E Smoke (desktop + mobile)
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - 'docs/**'
+      - 'assets/**'
+      - 'atlas-dashboard.html'
+      - 'index.html'
+      - 'atlas_core.py'
+      - 'tests/**'
+      - '.github/workflows/atlas-web-e2e.yml'
   push:
+    branches: [main]
     paths:
       - docs/index.html
       - atlas-dashboard.html
+      - index.html
+      - atlas_core.py
       - docs/**
       - assets/**
       - docs/trading-lab.html
@@ -21,6 +33,7 @@ on:
       - tests/atlas-intelligence.test.cjs
       - research/atlas-risk-validation.cjs
       - tests/atlas-risk-validation.test.cjs
+      - 'tests/**'
       - .github/workflows/atlas-web-e2e.yml
 permissions:
   contents: read
@@ -33,6 +46,52 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Validate inline JavaScript syntax and required UI
+        run: |
+          python - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          import subprocess
+          class P(HTMLParser):
+              def __init__(self): super().__init__();self.in_script=False;self.scripts=[];self.ids=set()
+              def handle_starttag(self,t,a):
+                  d=dict(a)
+                  if 'id' in d:self.ids.add(d['id'])
+                  if t=='script' and 'src' not in d:self.in_script=True;self.scripts.append('')
+              def handle_endtag(self,t):
+                  if t=='script':self.in_script=False
+              def handle_data(self,d):
+                  if self.in_script:self.scripts[-1]+=d
+          p=P();p.feed(Path('atlas-dashboard.html').read_text())
+          required=['market-heatmap','risk','size-result','chart-container','account-email','account-login','journal']
+          assert set(required)<=p.ids,sorted(set(required)-p.ids)
+          for i,script in enumerate(p.scripts):
+              Path('/tmp/atlas-'+str(i)+'.js').write_text(script)
+              subprocess.run(['node','--check','/tmp/atlas-'+str(i)+'.js'],check=True)
+          print('UI and JS syntax passed')
+          PY
+      - name: Verify external UI modules and navigation invariants
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import subprocess
+          html=Path('atlas-dashboard.html').read_text()
+          modules=['assets/atlas-command-search.js','assets/atlas-research-tools.js']
+          for path in modules:
+              assert Path(path).is_file(),f'missing {path}'
+              assert path in html,f'not linked: {path}'
+              subprocess.run(['node','--check',path],check=True)
+          assert html.count('id="atlas-main-menu"')==1
+          assert html.count('id="atlas-sub-menu"')==1
+          assert 'assets/atlas-dashboard.css' in html
+          print('External JS and existing navigation structure passed')
+          PY
+      - name: Static JavaScript syntax
+        run: |
+          node --check tests/atlas-web-smoke.cjs
+          node --check docs/atlas-upgrade.js
+          node --check docs/atlas-quant.js
+          node --check docs/atlas-paper-risk.js
       - name: Verify trading lab safety and static syntax
         run: |
           node - <<'NODE'
@@ -55,18 +114,66 @@ jobs:
           const labSelect=main.split('<select id="labSymbol"')[1]?.split('</select>')[0];
           if(!labSelect||(labSelect.match(/<option /g)||[]).length<50)throw Error('initial crypto menu has fewer than 50 symbols');
           NODE
-      - name: Quantitative and metal parity unit tests (no live trading)
-        run: node --test tests/atlas-liquidity.test.cjs tests/atlas-quant-core.test.cjs tests/atlas-intelligence.test.cjs tests/atlas-risk-validation.test.cjs tests/atlas-relative-value.test.cjs
       - run: npm install --no-save playwright@1.58.2
       - run: npx playwright install --with-deps chromium
       - name: Prepare root and desk pages for exact-commit smoke
         run: |
-          mkdir -p _site/desk _site/assets
+          mkdir -p _site/desk _site/assets _site/jev
           cp atlas-dashboard.html _site/index.html
+          cp index.html _site/jev/index.html
           cp -a assets/. _site/assets/
           cp -a docs/. _site/desk/
       - name: Serve checked-out site (avoid GitHub Pages deployment race)
-        run: python3 -m http.server 8765 --directory _site > /tmp/atlas-web-http.log 2>&1 &
+        run: |
+          python3 -m http.server 8765 --directory _site > /tmp/atlas-web-http.log 2>&1 &
+          for i in $(seq 1 10); do curl --fail --silent http://127.0.0.1:8765/ >/dev/null && exit 0; sleep 1; done
+          exit 1
+      - name: JEV public offline browser contract (no Supabase or external network)
+        run: |
+          node - <<'NODE'
+          const {chromium}=require('playwright');
+          const {createHash}=require('node:crypto');
+          (async()=>{
+            const browser=await chromium.launch({headless:true});
+            const base='http://127.0.0.1:8765';
+            const page=await browser.newPage();
+            const outside=[];
+            const now=new Date().toISOString();
+            const state={schema:'ATLAS_JEV_V3',ts_utc:now,status:'OK',tokens_used:0,supabase_reads:0,errors:{},
+              top50:{checked_at:now,items:Array.from({length:50},(_,i)=>({rank:i+1,symbol:'T'+i,name:'Fixture '+i,price_usd:i+1,price_change_24h:0}))},
+              assets:[{symbol:'BTC',price:100,side:'LONG',entry:100,sl:90,tp1:115,tp2:125,rr:2.5,candle_closed_at:now}],
+              macro:{status:'EMPTY',fetched_at_utc:now,events:[]},oos_baseline:{status:'NOT_INCLUDED',reason:'fixture only'}};
+            let payload=JSON.stringify(state);
+            let digest=createHash('sha256').update(payload).digest('hex');
+            let mode='valid';
+            await page.route('**/*',async r=>{
+              const url=new URL(r.request().url());
+              if(url.origin!==base){outside.push(url.hostname);return r.abort();}
+              if(url.pathname==='/atlas_state.jev.json'){
+                const p=mode==='stale'?JSON.stringify({...state,ts_utc:'2020-01-01T00:00:00Z'}):payload;
+                const sha=mode==='tampered'?'0'.repeat(64):createHash('sha256').update(p).digest('hex');
+                return r.fulfill({contentType:'application/json',body:JSON.stringify({schema:'ATLAS_JEV_V3',payload:p,sha256:sha})});
+              }
+              return r.continue();
+            });
+            await page.goto(base+'/jev/');
+            await page.waitForFunction(()=>document.querySelectorAll('#jev-spot-rows tr').length===50);
+            await page.locator('#atlas-jev-perp button').first().click();
+            if(await page.locator('#jev-entry').inputValue()!=='100')throw Error('entry not bound');
+            await page.locator('#jev-calc button').click();
+            await page.waitForFunction(()=>document.querySelector('#jev-size').textContent.includes('Paper quantity:'));
+            if(!(await page.locator('#jev-size').textContent()).includes('3'))throw Error('risk sizing failed');
+            for(const bad of ['tampered','stale']){
+              mode=bad;
+              await page.reload();
+              await page.waitForFunction(()=>document.querySelector('#jev-status').textContent.includes('JEV unavailable'));
+              if(await page.locator('#jev-spot-rows tr').count())throw Error('invalid snapshot rendered');
+            }
+            if(outside.length)throw Error('Unexpected public view network: '+outside.join(','));
+            await browser.close();
+            console.log('JEV valid/tampered/stale fixtures, calculator and zero external requests PASS');
+          })().catch(e=>{console.error(e);process.exit(1)});
+          NODE
       - name: Browser smoke — desk
         env:
           ATLAS_TEST_URL: http://127.0.0.1:8765/desk/
@@ -75,9 +182,40 @@ jobs:
         env:
           ATLAS_TEST_URL: http://127.0.0.1:8765/
         run: node tests/atlas-web-smoke-root.cjs
+      - name: Desktop and mobile smoke
+        env:
+          ATLAS_TEST_URL: http://127.0.0.1:8765/desk/
+        run: node tests/atlas-web-smoke.cjs
       - if: always()
         uses: actions/upload-artifact@v4
         with:
           name: atlas-web-smoke-screenshots
           path: atlas-*.png
           if-no-files-found: ignore
+  public-api-smoke:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Public API, unauthorized auth, and quant smoke
+        run: |
+          python - <<'PY'
+          import urllib.request,urllib.error,json
+          base='https://onnyytvtfcvlzkagijzz.supabase.co/functions/v1/atlas-web'
+          def fetch(path,expected=200,headers=None):
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(base+path,headers=headers or {}),timeout=25) as r:
+                      status=r.status;body=json.load(r)
+              except urllib.error.HTTPError as e:
+                  status=e.code;body=json.loads(e.read())
+              assert status==expected,(path,status,body)
+              return body
+          account=fetch('/api/account',401)
+          assert account.get('error')=='authentication_required',account
+          symbols=fetch('/api/quant-symbols')
+          assert isinstance(symbols.get('symbols'),list)
+          for tf in ['1h','4h','24h','7d']:
+              heat=fetch('/api/market-heatmap?timeframe='+tf)
+              assert isinstance(heat.get('items'),list),(tf,heat)
+          print('Public API and denied unauthenticated account access passed')
+          PY

@@ -1,15 +1,24 @@
-name: ATLAS Historical Market Backfill
+name: ATLAS Historical Data Maintenance
 on:
   schedule:
     - cron: '37 3 * * *'
+    - cron: '11 */4 * * *'
   workflow_dispatch:
+    inputs:
+      task:
+        description: 'Select operation explicitly'
+        type: choice
+        required: true
+        default: closed_ohlcv
+        options: [closed_ohlcv, daily_history]
 permissions:
   contents: read
-concurrency:
-  group: atlas-historical-market-backfill
-  cancel-in-progress: false
 jobs:
-  backfill:
+  daily-history:
+    if: (github.event_name == 'schedule' && github.event.schedule == '37 3 * * *') || (github.event_name == 'workflow_dispatch' && inputs.task == 'daily_history')
+    concurrency:
+      group: atlas-historical-market-backfill
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -27,3 +36,23 @@ jobs:
           ATLAS_HISTORY_DAYS: '30'
           ATLAS_HISTORY_SYMBOLS: '100'
         run: python research/atlas-historical-backfill.py
+  closed-ohlcv:
+    if: (github.event_name == 'schedule' && github.event.schedule == '11 */4 * * *') || (github.event_name == 'workflow_dispatch' && inputs.task == 'closed_ohlcv')
+    concurrency:
+      group: atlas-closed-ohlcv-auto-backfill
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Validate syntax
+        run: python -m py_compile research/atlas-ohlcv-auto-backfill.py
+      - name: Update closed 4H and 1D cache (research only)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ATLAS_CANDLE_SYMBOL_LIMIT: '100'
+        run: python research/atlas-ohlcv-auto-backfill.py

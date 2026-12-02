@@ -31,4 +31,59 @@ class ExternalEvidenceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_evidence(sample(confidence=120),now_utc=NOW)
 
+
+class TestJevCore(unittest.TestCase):
+    def candidate(self):
+        return {"executable": True, "trade_plan": {"direction": "LONG", "entry": 100, "stop_loss": 90, "tp2": 120},
+                "indicators": {"rsi": 55}, "evidence": {"bull_points": 4}}
+
+    def test_local_zero_cost_and_no_mutation(self):
+        from atlas_core import judge
+        from unittest.mock import patch
+        c = self.candidate()
+        with patch.dict("os.environ", {"ATLAS_JEV_ENABLED":"0", "TYPESAFE_API_KEY":"fake", "ATLAS_JEV_MAX_CALLS_PER_RUN":"20"}), patch("urllib.request.urlopen") as call:
+            result = judge(c, fresh_closed_candle=True)
+            self.assertEqual(result["local_verdict"], "PASS")
+            self.assertTrue(result["shadow_only"])
+            self.assertEqual(result["jev"]["status"], "LOCAL_ONLY")
+            call.assert_not_called()
+        self.assertNotIn("jev_judge", c)
+
+    def test_fail_closed(self):
+        from atlas_core import judge
+        c = self.candidate()
+        self.assertIn("STALE_OR_MISSING_CANDLE", judge(c)["reason_codes"])
+        c["trade_plan"]["tp2"] = 110
+        self.assertIn("RR_BELOW_2", judge(c, fresh_closed_candle=True)["reason_codes"])
+        c["trade_plan"]["stop_loss"] = float("nan")
+        self.assertIn("INVALID_PLAN", judge(c, fresh_closed_candle=True)["reason_codes"])
+
+    def test_external_model_cannot_be_enabled(self):
+        from atlas_core import judge
+        from unittest.mock import patch
+        with patch.dict("os.environ", {"ATLAS_JEV_ENABLED":"1","TYPESAFE_API_KEY":"fake","ATLAS_JEV_MAX_CALLS_PER_RUN":"99"}), patch("urllib.request.urlopen") as call:
+            result = judge(self.candidate(), fresh_closed_candle=True)
+            self.assertEqual(result["tokens_used"],0)
+            self.assertEqual(result["jev"]["status"],"LOCAL_ONLY")
+            call.assert_not_called()
+
+
+class TestBatchedHorizonReads(unittest.TestCase):
+    def test_exact_windows_batched(self):
+        import runpy
+        from datetime import datetime, timedelta, timezone
+        from pathlib import Path
+        from unittest.mock import Mock
+        fn=runpy.run_path(str(Path(__file__).parent/"research/atlas-live-market-collector.py"))["horizon_prices"]
+        h=datetime(2026,1,1,tzinfo=timezone.utc)
+        rows=[{"captured_at":(h+timedelta(minutes=30)).isoformat(),"price":100},
+              {"captured_at":(h+timedelta(hours=3)).isoformat(),"price":101},
+              {"captured_at":(h+timedelta(hours=4,minutes=30)).isoformat(),"price":102}]
+        read=Mock(return_value=rows)
+        result=fn("BTC",[h,h,h+timedelta(hours=4),h+timedelta(hours=9)],read=read)
+        self.assertEqual(read.call_count,1)
+        self.assertEqual(result[h]["price"],100)
+        self.assertEqual(result[h+timedelta(hours=4)]["price"],102)
+        self.assertNotIn(h+timedelta(hours=9),result)
+
 if __name__=="__main__": unittest.main()
