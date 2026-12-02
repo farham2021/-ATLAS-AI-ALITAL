@@ -69,3 +69,13 @@ jobs:
           git diff --cached --quiet && exit 0
           git -c user.name=ATLAS -c user.email=github-actions[bot]@users.noreply.github.com commit -m "Update public closed-bar market observations"
           git push origin "HEAD:refs/heads/$branch"
+      - name: Deliver claimed warnings from the backup feed
+        if: steps.scan.outputs.restricted == 'true'
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_GROUP_CHAT_ID: ${{ secrets.TELEGRAM_GROUP_CHAT_ID }}
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/atlas-analysis" "$GITHUB_SHA"
+          cd "$RUNNER_TEMP/atlas-analysis"
+          python3 -m atlas.research.backup_alert_delivery
