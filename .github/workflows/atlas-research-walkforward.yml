@@ -1,21 +1,36 @@
-name: ATLAS Research Walk Forward Audit
+name: ATLAS Weekly Research Audits
 on:
   workflow_dispatch:
   schedule:
     - cron: '15 4 * * 1'
 permissions:
   contents: read
+concurrency:
+  group: atlas-weekly-research-audits
+  cancel-in-progress: false
 jobs:
-  research-audit:
+  audit:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Run read-only chronological research audit
+      - name: Forward outcome validation
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python atlas_shadow_validation.py
+      - name: Chronological walk-forward audit
+        if: always() && !cancelled()
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: python atlas_research_walkforward.py
+      - name: Conservative closed-candle shadow backtest
+        if: always() && !cancelled()
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python atlas_ohlcv_shadow_backtest.py
