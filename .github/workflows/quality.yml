@@ -39,6 +39,24 @@ jobs:
           cache: pip
       - name: Install runtime requirements
         run: python -m pip install -r requirements.txt
+      - name: Verify repository branding and tracking-link hygiene
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re, subprocess
+          pattern=re.compile(r"ali[t]al|ali[a]tlas|chat[g]pt",re.I)
+          files=subprocess.check_output(["git","ls-files","-z"]).decode().split(chr(0))
+          failures=[]
+          checked=0
+          for name in filter(None,files):
+              path=Path(name)
+              try:content=path.read_text(encoding="utf-8")
+              except UnicodeDecodeError:continue
+              checked+=1
+              if pattern.search(name) or pattern.search(content):failures.append(name)
+          if failures:raise SystemExit("Obsolete branding in: "+", ".join(failures))
+          print("Branding audit PASS; UTF-8 tracked files:",checked)
+          PY
       - name: Python compile
         run: python -m py_compile bot.py atlas_schedule_guard.py atlas_futures_backtest_18m.py atlas_futures_costs.py
       - name: Offline safety tests

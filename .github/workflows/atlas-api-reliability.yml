@@ -20,7 +20,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Validate deployed root, Desk and Docs JEV bytes, schema, freshness and coverage
-        run: python atlas_core.py --validate-live https://farham2021.github.io/-ATLAS-AI-ALITAL
+        run: |
+          owner="${GITHUB_REPOSITORY%%/*}"
+          repository="${GITHUB_REPOSITORY#*/}"
+          python atlas_core.py --validate-live "https://${owner,,}.github.io/${repository}"
   private-auth:
     if: github.event_name == 'workflow_dispatch' && inputs.check_private == true
     runs-on: ubuntu-latest

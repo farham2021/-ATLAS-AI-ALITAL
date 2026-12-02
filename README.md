@@ -1,6 +1,6 @@
 # ATLAS AI — Risk-First Quant Research & Market Intelligence
 
-[![ATLAS Quality Gate](https://github.com/farham2021/-ATLAS-AI-ALITAL/actions/workflows/quality.yml/badge.svg)](https://github.com/farham2021/-ATLAS-AI-ALITAL/actions/workflows/quality.yml)
+[ATLAS Quality Gate](../../actions/workflows/quality.yml)
 
 **ATLAS AI** is a research-first platform for **crypto, Iranian markets, metals and cross-market risk**. It collects market observations, performs quantitative screening and risk analysis, archives evidence, and presents public read-only market views, authenticated portfolio/paper-journal tools where enabled, and Telegram reports. Its goal is to **expose risk and missing data before encouraging action**, not to sell guaranteed trading signals.
 
@@ -58,7 +58,7 @@ python -m py_compile bot.py atlas_schedule_guard.py atlas_futures_backtest_18m.p
 
 ## User interfaces
 
-The [Market Desk](https://farham2021.github.io/-ATLAS-AI-ALITAL/desk/) is the existing interactive Pages workspace. The [Research Terminal](https://farham2021.github.io/-ATLAS-AI-ALITAL/atlas-dashboard.html) is a separate market-intelligence view. They share Supabase APIs but have different navigation and authentication surfaces. This distinction is temporary product debt, not a claim that the two interfaces are identical. Both must be tested after a repository rename.
+The public Market Desk is published at `/desk/`; the Research Terminal is published at the project site root. The intended canonical project URL after the repository rename is https://farham2021.github.io/atlas-terminal/. Check the current deployment in [Pages](../../deployments). Both views consume verified public JEV snapshots; authenticated private features remain separate. The published project URL changes only after the repository is renamed and Pages is redeployed.
 
 ## Research evidence
 

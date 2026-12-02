@@ -21,7 +21,9 @@ else (async()=>{
   page.on('pageerror',e=>errors.push(e.message));
   // Block external network so a regression cannot issue real DB traffic.
   await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
-  const response=await page.goto(url,{waitUntil:'domcontentloaded'});
+  const tracked=new URL(url);tracked.searchParams.set('utm_source','test');tracked.searchParams.set('UTM_campaign','test');tracked.searchParams.set('keep','1');
+  const response=await page.goto(tracked.href,{waitUntil:'domcontentloaded'});
+  const cleaned=new URL(page.url());assert.equal(cleaned.searchParams.get('keep'),'1');assert(![...cleaned.searchParams.keys()].some(k=>/^utm_/i.test(k)),'tracking params remain');
   assert(response.ok());
   await page.waitForFunction(()=>document.querySelectorAll('#cryptolist .row').length===50);
   // Exercise missing canonical path using the identical desk copy, not a network fallback.
@@ -75,7 +77,9 @@ else (async()=>{
   await page.screenshot({path:'atlas-desk-'+name.replaceAll(' ','-')+'.png',fullPage:true});
   // Verify the published compatibility alias with canonical state still returning 404.
   const alias=new URL('../docs/',url).href;
-  const aliasResponse=await page.goto(alias,{waitUntil:'domcontentloaded'});
+  const aliasTracked=new URL(alias);aliasTracked.searchParams.set('utm_medium','test');aliasTracked.searchParams.set('keep','1');
+  const aliasResponse=await page.goto(aliasTracked.href,{waitUntil:'domcontentloaded'});
+  assert.equal(new URL(page.url()).searchParams.get('keep'),'1');assert(!new URL(page.url()).searchParams.has('utm_medium'));
   assert(aliasResponse.ok(),name+' docs page unavailable');
   await page.waitForFunction(()=>document.querySelectorAll('#cryptolist .row').length===50);
   assert(snapshots.some(x=>x.endsWith('/docs/atlas_state.jev.json')),name+' docs copy fallback not exercised');

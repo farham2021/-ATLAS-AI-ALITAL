@@ -1876,7 +1876,7 @@ function atlasLocalized(body:string,lang:string){
  return out;
 }
 function atlasKeyboard(rows:string[][],lang="fa") {
-  return {keyboard:rows.map(row=>row.map(text=>text==="📱 اپلیکیشن ATLAS"?{text:lang==="en"?ATLAS_EN_LABELS[text]:text,web_app:{url:"https://farham2021.github.io/-ATLAS-AI-ALITAL/"}}:{text:lang==="en"?(ATLAS_EN_LABELS[text]||text):text})),resize_keyboard:true,is_persistent:true,
+  return {keyboard:rows.map(row=>row.map(text=>text==="📱 اپلیکیشن ATLAS"?{text:lang==="en"?ATLAS_EN_LABELS[text]:text,web_app:{url:Deno.env.get("ATLAS_PUBLIC_URL")||"https://farham2021.github.io/atlas-terminal/"}}:{text:lang==="en"?(ATLAS_EN_LABELS[text]||text):text})),resize_keyboard:true,is_persistent:true,
     input_field_placeholder:lang==="en"?"Choose an option":"از منوی فارسی انتخاب کنید"};
 }
 function atlasMenuRoute(t:string):{command?:string;menu?:string;rows?:string[][]}|null {
