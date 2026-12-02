@@ -76,4 +76,22 @@ class TestJevCore(unittest.TestCase):
         finally:
             core._remote.cache_clear()
 
+class TestBatchedHorizonReads(unittest.TestCase):
+    def test_exact_windows_batched(self):
+        import runpy
+        from datetime import datetime, timedelta, timezone
+        from pathlib import Path
+        from unittest.mock import Mock
+        fn=runpy.run_path(str(Path(__file__).parent/"research/atlas-live-market-collector.py"))["horizon_prices"]
+        h=datetime(2026,1,1,tzinfo=timezone.utc)
+        rows=[{"captured_at":(h+timedelta(minutes=30)).isoformat(),"price":100},
+              {"captured_at":(h+timedelta(hours=3)).isoformat(),"price":101},
+              {"captured_at":(h+timedelta(hours=4,minutes=30)).isoformat(),"price":102}]
+        read=Mock(return_value=rows)
+        result=fn("BTC",[h,h,h+timedelta(hours=4),h+timedelta(hours=9)],read=read)
+        self.assertEqual(read.call_count,1)
+        self.assertEqual(result[h]["price"],100)
+        self.assertEqual(result[h+timedelta(hours=4)]["price"],102)
+        self.assertNotIn(h+timedelta(hours=9),result)
+
 if __name__=="__main__": unittest.main()
