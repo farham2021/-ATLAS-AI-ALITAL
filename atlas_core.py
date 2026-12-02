@@ -109,7 +109,7 @@ def perp(symbol,now,read=get):
         raise ValueError("insufficient or stale closed candles")
     x=indicators(bars)
     setup=make_setup(symbol,"OKX_SWAP",bars,now_ms)
-    out={"symbol":symbol,"instrument":symbol+"-USDT-SWAP","source":"OKX_SWAP","candle_closed_at":iso(dt.datetime.fromtimestamp((bars[-1][0]+MS)/1000,UTC)),"price":x["price"],"rsi":x["rsi14"],"side":"WAIT","entry":None,"sl":None,"tp1":None,"tp2":None,"rr":None,"paper_only":True}
+    out={"symbol":symbol,"instrument":symbol+"-USDT-SWAP","source":"OKX_SWAP","candle_closed_at":iso(dt.datetime.fromtimestamp((bars[-1][0]+MS)/1000,UTC)),"price":x["price"],"rsi":x["rsi14"],"ema200":x["ema200"],"atr14":x["atr14"],"percent_b":x["percent_b"],"side":"WAIT","entry":None,"sl":None,"tp1":None,"tp2":None,"rr":None,"paper_only":True}
     if setup:
         e,sl,t1,t2=(setup[k] for k in ("entry","sl","tp1","tp2"))
         rr=abs(t2-e)/abs(e-sl) if e!=sl else 0
@@ -282,9 +282,74 @@ def iran_snapshot(now, provider=None):
                 fx.append({"symbol":sym,"price":price,"price_toman":price/10 if unit=="IRR" else price,"unit":unit,"captured_at":r.get("captured_at"),"source":p.get("provider"),"method":p.get("method"),"timestamp_type":"retrieved_at; quote time unverified"})
         except Exception as exc:errors["FX"]=type(exc).__name__
     else:errors["FX"]="BRSAPI_KEY_UNAVAILABLE"
+    if not fx:errors.setdefault("FX","NO_VALID_UNIT_AND_SYMBOL_ROWS")
     return {"status":"OK" if rows else "UNAVAILABLE","source":source,"items":rows,"funds":funds,"fx":fx,"fx_status":"OK" if fx else "UNAVAILABLE","retrieved_at":iso(now),"errors":errors,"coverage":"up to 250 most active symbols from existing collector; not entire exchange"}
 
-def build(now=None,read=get,macro_fn=collect_macro_snapshot,news_fn=news_snapshot,iran_fn=iran_snapshot):
+def build_radar_and_reports(assets, metals, iran, now):
+    """Research radar based on observed values, not probabilities or confirmed signals."""
+    radar=[]; reports=[]
+    def add(symbol,market,price,rsi,atr,pct,at,source,side="WAIT"):
+        if price is None or price<=0:return
+        rsi=num(rsi); atr=num(atr); pct=num(pct)
+        if rsi is not None and 0<=rsi<=100:
+            score=min(100,round(abs(rsi-50)*2.2))
+            regime="EXTREME_RSI" if rsi>=70 or rsi<=30 else "RSI_DEVIATION"
+            direction="OVERBOUGHT" if rsi>=70 else "OVERSOLD" if rsi<=30 else "NEUTRAL"
+            method="RSI deviation (heuristic; not volatility)"
+        elif pct is not None:
+            score=min(100,round(abs(pct)*10))
+            regime="OBSERVED_MOVE";direction="UP" if pct>0 else "DOWN" if pct<0 else "FLAT"
+            method="Absolute observed percentage change x10 (heuristic)"
+        else:return
+        level="high" if score>=45 else "moderate" if score>=25 else "low"
+        radar.append({"symbol":symbol,"market":market,"risk_score":score,"alert_level":level,"regime":regime,"direction":direction,"signal":side,"rsi":rsi,"atr_pct":round(atr/price*100,3) if atr is not None and atr>=0 else None,"observed_change_pct":pct,"captured_at":at,"source":source,"method":method})
+    for a in assets:
+        add(a["symbol"],"CRYPTO_PERP",num(a.get("price")),a.get("rsi"),a.get("atr14"),None,a.get("candle_closed_at"),a.get("source"),a.get("side","WAIT"))
+        reports.append({"symbol":a["symbol"],"direction":a.get("side","WAIT"),"decision_state":"RESEARCH_ONLY","price":a.get("price"),"rsi":a.get("rsi"),"ema200":a.get("ema200"),"atr14":a.get("atr14"),"captured_at":a.get("candle_closed_at"),"source":a.get("source")})
+    for symbol,m in metals.items():
+        if m.get("status")!="OK" or m.get("stale"):continue
+        pct=next((x.get("change_pct") for x in m.get("changes",[]) if x.get("hours")==4 and x.get("status")=="observed"),None)
+        add(symbol,"METALS_PROXY",num(m.get("latest_price")),None,m.get("atr14"),pct,m.get("latest_at"),m.get("source"),m.get("decision","WAIT"))
+    for a in iran.get("items",[]):
+        add(a["symbol"],"IRAN_EQUITY",num(a.get("price")),None,None,a.get("pct"),a.get("captured_at"),a.get("source"))
+    radar.sort(key=lambda r:(-r["risk_score"],r["market"],r["symbol"]))
+    # These are generated views, not receipts of old production cycle execution.
+    cycles={}
+    for cycle in ("HOURLY","DEEP4H","DAILY16","NIGHTLY23"):
+        cycles[cycle]={"status":"SNAPSHOT_VIEW" if reports else "NO_DATA","generated_at":iso(now),"last_run_utc":None,"summary":f"{len(reports)} closed 4H perpetual observations; {sum(r['direction'] in ('LONG','SHORT') for r in reports)} research candidates. Not a verified historical cycle or Telegram receipt.","rows":reports if cycle in ("HOURLY","DEEP4H") else reports[:10]}
+    return {"risk_radar":radar[:100],"coverage":{"crypto":len(assets),"iran":len(iran.get("items",[])),"metals":sum(m.get("status")=="OK" for m in metals.values())},"cycles":cycles,"status":"OK" if radar else "UNAVAILABLE","method":"Market-specific heuristic; scores are not calibrated and cannot be compared as probabilities."}
+
+def read_oos(path):
+    missing={"status":"AWAITING_EVIDENCE","reason":"No compatible completed historical research artifact has been retrieved. No performance claim."}
+    if not path:return missing
+    try:
+        folder=Path(path); summary=json.loads((folder/"summary.json").read_text())
+        trades=json.loads((folder/"trades.json").read_text())
+        provenance=json.loads((folder/"provenance.json").read_text())
+        from atlas_futures_backtest_18m import metrics
+        if not isinstance(trades,list) or len(trades)>100000:raise ValueError("trade format")
+        expected=research_fingerprint()
+        if provenance.get("strategy_sha256")!=expected:raise ValueError("incompatible research code")
+        if not re.fullmatch(r"[0-9a-f]{40}",str(provenance.get("commit",""))) or not str(provenance.get("run_id","")).isdigit():raise ValueError("provenance")
+        aggregate=metrics(trades);stored=summary["aggregate_oos"]
+        if stored.get("trades")!=aggregate.get("trades") or any(num(t.get("net_r")) is None for t in trades):raise ValueError("aggregate mismatch")
+        if trades:
+            for k in ("win_rate","mean_net_r","max_drawdown_r"):
+                if num(stored.get(k))!=num(aggregate.get(k)):raise ValueError("metric mismatch")
+        symbols=summary.get("symbols",{})
+        complete=summary.get("all_symbols_covered") is True
+        empirical=complete and summary.get("all_funding_empirical") is True and all(t.get("funding_mode")=="empirical" for t in trades)
+        accepted=empirical and len(trades)>=50 and len(symbols)==3 and set(symbols)=={"BTC","ETH","SOL"} and all(len(v.get("windows",[]))==3 for v in symbols.values()) and summary.get("verdict")=="EMPIRICAL_RESEARCH_COMPLETE"
+        return {"status":summary.get("verdict","INCOMPLETE"),"reason":"Historical paper research; not actual fills or production signal hit rate.","start":summary.get("start"),"end":summary.get("end"),"trades":len(trades),"win_rate":num(aggregate.get("win_rate")),"net_r":round(sum(float(t["net_r"]) for t in trades),4) if trades else None,"max_dd_r":num(aggregate.get("max_drawdown_r")),"profit_factor":num(aggregate.get("profit_factor")),"funding_empirical":empirical,"acceptance_evidence":accepted,"symbols":{k:{"verdict":v.get("verdict"),"funding_mode":v.get("funding_mode"),"metrics":v.get("metrics"),"windows":v.get("windows",[])} for k,v in symbols.items()},"provenance":provenance}
+    except Exception as exc:return {**missing,"reason":"Historical evidence rejected: "+type(exc).__name__+": "+str(exc)[:120]}
+
+def research_fingerprint():
+    h=hashlib.sha256()
+    for path in ("atlas_futures_backtest_18m.py","atlas_futures_v2.py","atlas/trading/futures_costs.py"):
+        h.update(path.encode());h.update(Path(path).read_bytes())
+    return h.hexdigest()
+
+def build(now=None,read=get,macro_fn=collect_macro_snapshot,news_fn=news_snapshot,iran_fn=iran_snapshot,oos_path=None):
     now=now or utc_now()
     errors={}
     try:
@@ -320,7 +385,8 @@ def build(now=None,read=get,macro_fn=collect_macro_snapshot,news_fn=news_snapsho
     iran=iran_fn(now)
     if iran["status"]!="OK":errors["iran"]="UNAVAILABLE"
     if iran["fx_status"]!="OK":errors["iran_fx"]="UNAVAILABLE"
-    return {"schema":VERSION,"iran":iran,"metals":metals,"us":us_catalog(),"news":news,"liquidity":liquidity,"ts_utc":iso(now),"status":"PARTIAL" if errors else "OK","tokens_used":0,"supabase_reads":0,"market":"PERPETUAL_4H_RESEARCH","assets":assets,"top50":ranking,"macro":macro,"oos_baseline":{"status":"NOT_INCLUDED","reason":"Empirical funding and OOS evidence belong to the separate 18-month audited research workflow."},"errors":errors}
+    radar=build_radar_and_reports(assets,metals,iran,now)
+    return {"schema":VERSION,"radar":radar,"reports":radar["cycles"],"iran":iran,"metals":metals,"us":us_catalog(),"news":news,"liquidity":liquidity,"ts_utc":iso(now),"status":"PARTIAL" if errors else "OK","tokens_used":0,"supabase_reads":0,"market":"PERPETUAL_4H_RESEARCH","assets":assets,"top50":ranking,"macro":macro,"oos_baseline":read_oos(oos_path),"errors":errors}
 
 def encode(state):
     # Store canonical JSON as text to avoid Python/JS number serialization differences.
@@ -368,7 +434,9 @@ def self_test():
     assert s["metals"]["XAUUSD"]["changes"][0]["status"]=="insufficient_history"
     assert s["metals"]["XAUUSD"]["changes"][1]["change_pct"]==0.0
     assert s["metals"]["COPPER"]["latest_price"]==101 and s["metals"]["COPPER"]["proxy"] is True
-    assert s["tokens_used"]==s["supabase_reads"]==0 and s["oos_baseline"]["status"]=="NOT_INCLUDED"
+    assert s["tokens_used"]==s["supabase_reads"]==0 and s["oos_baseline"]["status"]=="AWAITING_EVIDENCE"
+    assert len(s["radar"]["risk_radar"])>0 and s["reports"]["HOURLY"]["last_run_utc"] is None
+    assert s["reports"]["DEEP4H"]["status"]=="SNAPSHOT_VIEW"
     assert hashlib.sha256(encode(s)["payload"].encode()).hexdigest()==encode(s)["sha256"]
     with tempfile.TemporaryDirectory() as d:
         p=Path(d)/"state.json";emit(p,s);assert json.loads(p.read_text())==encode(s)
@@ -380,10 +448,11 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument("--output",default="atlas_state.jev.json")
     p.add_argument("--self-test",action="store_true")
+    p.add_argument("--oos-dir",default=None)
     args=p.parse_args()
     if args.self_test:self_test()
     else:
-        state=build();emit(args.output,state)
+        state=build(oos_path=args.oos_dir);emit(args.output,state)
         print("JEV:",state["status"],"perp:",len(state["assets"]),"top50:",state["top50"] is not None,"iran:",len(state["iran"]["items"]),"iran_source:",state["iran"]["source"],"fx:",len(state["iran"]["fx"]),"funds:",len(state["iran"]["funds"]),"iran_errors:",state["iran"]["errors"])
 
 if __name__=="__main__":main()

@@ -154,7 +154,7 @@ def walk_forward(trades,start,end):
   train_end=add_months(start,k*6+4)
   test_end=add_months(start,k*6+6)
   if test_end>end:break
-  subset=[t for t in trades if train_end<=datetime.datetime.fromisoformat(t["signal_at"])<test_end]
+  subset=[t for t in trades if train_end<=datetime.datetime.fromisoformat(t["signal_at"])<test_end and datetime.datetime.fromisoformat(t["exit_at"])<=test_end]
   windows.append({"index":k+1,"train_start":train_start.isoformat(),"train_end":train_end.isoformat(),"test_start":train_end.isoformat(),"test_end":test_end.isoformat(),"metrics":metrics(subset)})
  return windows
 
@@ -187,7 +187,7 @@ def main():
    trades=simulate(symbol,bars,rates,int(start.timestamp()*1000),int(end.timestamp()*1000),provider,"empirical" if funding_complete else "scenario")
    windows=walk_forward(trades,start,end)
    if a.months==18 and len(windows)!=3:raise RuntimeError("Expected exactly three full 4m/2m OOS windows")
-   oos=[t for t in trades if any(datetime.datetime.fromisoformat(w["test_start"])<=datetime.datetime.fromisoformat(t["signal_at"])<datetime.datetime.fromisoformat(w["test_end"]) for w in windows)]
+   oos=[t for t in trades if any(datetime.datetime.fromisoformat(w["test_start"])<=datetime.datetime.fromisoformat(t["signal_at"])<datetime.datetime.fromisoformat(w["test_end"]) and datetime.datetime.fromisoformat(t["exit_at"])<=datetime.datetime.fromisoformat(w["test_end"]) for w in windows)]
    all_trades.extend(oos)
    summary["symbols"][symbol]={"coverage":coverage,"funding_mode":mode,"windows":windows,"metrics":metrics(oos),"verdict":"EMPIRICAL_RESEARCH" if funding_complete else "SCENARIO_ONLY_NOT_ACCEPTED"}
   except Exception as exc:
