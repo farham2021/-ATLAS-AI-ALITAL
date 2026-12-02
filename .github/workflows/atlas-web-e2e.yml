@@ -6,6 +6,8 @@ on:
       - 'docs/**'
       - 'assets/**'
       - 'atlas-dashboard.html'
+      - 'index.html'
+      - 'atlas_core.py'
       - 'tests/**'
       - '.github/workflows/atlas-web-e2e.yml'
   push:
@@ -13,6 +15,8 @@ on:
     paths:
       - docs/index.html
       - atlas-dashboard.html
+      - index.html
+      - atlas_core.py
       - docs/**
       - assets/**
       - docs/trading-lab.html
@@ -114,8 +118,9 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Prepare root and desk pages for exact-commit smoke
         run: |
-          mkdir -p _site/desk _site/assets
+          mkdir -p _site/desk _site/assets _site/jev
           cp atlas-dashboard.html _site/index.html
+          cp index.html _site/jev/index.html
           cp -a assets/. _site/assets/
           cp -a docs/. _site/desk/
       - name: Serve checked-out site (avoid GitHub Pages deployment race)
@@ -123,6 +128,52 @@ jobs:
           python3 -m http.server 8765 --directory _site > /tmp/atlas-web-http.log 2>&1 &
           for i in $(seq 1 10); do curl --fail --silent http://127.0.0.1:8765/ >/dev/null && exit 0; sleep 1; done
           exit 1
+      - name: JEV public offline browser contract (no Supabase or external network)
+        run: |
+          node - <<'NODE'
+          const {chromium}=require('playwright');
+          const {createHash}=require('node:crypto');
+          (async()=>{
+            const browser=await chromium.launch({headless:true});
+            const base='http://127.0.0.1:8765';
+            const page=await browser.newPage();
+            const outside=[];
+            const now=new Date().toISOString();
+            const state={schema:'ATLAS_JEV_V3',ts_utc:now,status:'OK',tokens_used:0,supabase_reads:0,errors:{},
+              top50:{checked_at:now,items:Array.from({length:50},(_,i)=>({rank:i+1,symbol:'T'+i,name:'Fixture '+i,price_usd:i+1,price_change_24h:0}))},
+              assets:[{symbol:'BTC',price:100,side:'LONG',entry:100,sl:90,tp1:115,tp2:125,rr:2.5,candle_closed_at:now}],
+              macro:{status:'EMPTY',fetched_at_utc:now,events:[]},oos_baseline:{status:'NOT_INCLUDED',reason:'fixture only'}};
+            let payload=JSON.stringify(state);
+            let digest=createHash('sha256').update(payload).digest('hex');
+            let mode='valid';
+            await page.route('**/*',async r=>{
+              const url=new URL(r.request().url());
+              if(url.origin!==base){outside.push(url.hostname);return r.abort();}
+              if(url.pathname==='/atlas_state.jev.json'){
+                const p=mode==='stale'?JSON.stringify({...state,ts_utc:'2020-01-01T00:00:00Z'}):payload;
+                const sha=mode==='tampered'?'0'.repeat(64):createHash('sha256').update(p).digest('hex');
+                return r.fulfill({contentType:'application/json',body:JSON.stringify({schema:'ATLAS_JEV_V3',payload:p,sha256:sha})});
+              }
+              return r.continue();
+            });
+            await page.goto(base+'/jev/');
+            await page.waitForFunction(()=>document.querySelectorAll('#jev-spot-rows tr').length===50);
+            await page.locator('#atlas-jev-perp button').first().click();
+            if(await page.locator('#jev-entry').inputValue()!=='100')throw Error('entry not bound');
+            await page.locator('#jev-calc button').click();
+            await page.waitForFunction(()=>document.querySelector('#jev-size').textContent.includes('Paper quantity:'));
+            if(!(await page.locator('#jev-size').textContent()).includes('3'))throw Error('risk sizing failed');
+            for(const bad of ['tampered','stale']){
+              mode=bad;
+              await page.reload();
+              await page.waitForFunction(()=>document.querySelector('#jev-status').textContent.includes('JEV unavailable'));
+              if(await page.locator('#jev-spot-rows tr').count())throw Error('invalid snapshot rendered');
+            }
+            if(outside.length)throw Error('Unexpected public view network: '+outside.join(','));
+            await browser.close();
+            console.log('JEV valid/tampered/stale fixtures, calculator and zero external requests PASS');
+          })().catch(e=>{console.error(e);process.exit(1)});
+          NODE
       - name: Browser smoke — desk
         env:
           ATLAS_TEST_URL: http://127.0.0.1:8765/desk/

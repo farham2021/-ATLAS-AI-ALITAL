@@ -8,3 +8,5 @@ The public snapshot generator is deterministic Python; no LLM or Supabase calls.
 - Do not delete operational files until import, workflow, data and UI contracts have passed. Git history retains rollback. All execution remains PAPER.
 
 - The independent public zero-database view is /jev/ (source index.html). The existing complete root and /desk/ views remain available during migration. The TypeSafe remote adapter is removed, not merely disabled.
+
+- Browser CI validates a synthetic fixture only in a local test server: exactly 50 spot rows, calculator binding, zero external requests, and rejection of altered/stale JSON. Live external API health remains a separate requirement; fixture results are not live market evidence.

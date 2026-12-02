@@ -34,13 +34,18 @@ function render(data){
  const title=document.createElement("h2");title.textContent="JEV · OKX Perpetual 4H — Research / Paper";
  const note=document.createElement("p");note.className="muted";note.textContent="Closed candles only | "+data.ts_utc+" | "+data.status+" | "+data.assets.length+" / 21 | OOS not included; not an executable signal.";
  const table=document.createElement("table"),head=document.createElement("thead"),tr=document.createElement("tr");
- for(const v of ["Symbol","Price","Side","Entry","SL","TP1","TP2","RR (TP2)"]){const th=document.createElement("th");th.textContent=v;tr.append(th)}head.append(tr);table.append(head);
+ for(const v of ["Symbol","Price","Side","Entry","SL","TP1","TP2","RR (TP2)",...(document.getElementById("jev-status")?["Chart / Calc"]:[])]){const th=document.createElement("th");th.textContent=v;tr.append(th)}head.append(tr);table.append(head);
  const body=document.createElement("tbody");
  for(const a of data.assets){
    const row=document.createElement("tr");
    const valid=fresh(a.candle_closed_at,5*3600000)&&["LONG","SHORT"].includes(a.side)&&[a.entry,a.sl,a.tp1,a.tp2,a.rr].every(v=>Number.isFinite(v)&&v>0)&&a.rr>=2;
    for(const v of [a.symbol,a.price,valid?a.side:"WAIT",...(valid?[a.entry,a.sl,a.tp1,a.tp2,a.rr]:[null,null,null,null,null])]){
      const td=document.createElement("td");td.textContent=v==null?"—":typeof v==="number"?String(Number(v.toPrecision(8))):String(v);row.append(td)
+   }
+   if(document.getElementById("jev-status")){
+     const td=document.createElement("td"),btn=document.createElement("button");btn.type="button";btn.textContent="Chart / Calc";
+     btn.onclick=()=>{const stillValid=valid&&fresh(a.candle_closed_at,5*3600000);window.atlasJevSelect("OKX:"+a.symbol+"USDT.P",stillValid?a.side:"WAIT",a.entry,a.sl,a.tp2)};
+     td.append(btn);row.append(td)
    }
    body.append(row);
  }
@@ -250,6 +255,7 @@ function select(symbol,side,entry,stop,target){
  else{for(const id of ["jev-entry","jev-sl","jev-tp"])document.getElementById(id).value="";document.getElementById("jev-side").value="WAIT"}
  document.getElementById("jev-size").textContent="—";
 }
+window.atlasJevSelect=select;
 async function load(){
  const status=document.getElementById("jev-status");if(!status)return;
  const body=document.getElementById("jev-spot-rows");body.replaceChildren();
@@ -263,8 +269,6 @@ async function load(){
    const tr=document.createElement("tr");cell(tr,a.rank);cell(tr,a.symbol);cell(tr,a.name);cell(tr,fmt(a.price_usd));cell(tr,a.price_change_24h==null?"—":fmt(a.price_change_24h)+"%");
    const td=cell(tr,"");const btn=document.createElement("button");btn.type="button";btn.textContent="Chart";btn.onclick=()=>select("BINANCE:"+a.symbol+"USDT","WAIT");td.append(btn);body.append(tr)
   }
-  const perp=document.querySelector("#atlas-jev-perp tbody");
-  if(perp)for(const tr of perp.rows){const sym=tr.cells[0]?.textContent;const a=s.assets.find(x=>x.symbol===sym);if(!a)continue;const td=cell(tr,"");const btn=document.createElement("button");btn.type="button";btn.textContent="Chart / Calc";btn.onclick=()=>{const age=Date.now()-Date.parse(a.candle_closed_at),side=tr.cells[2]?.textContent,valid=age>=-300000&&age<=5*3600000&&["LONG","SHORT"].includes(side)&&[a.entry,a.sl,a.tp2].every(v=>Number.isFinite(v)&&v>0);select("OKX:"+a.symbol+"USDT.P",valid?side:"WAIT",a.entry,a.sl,a.tp2)};td.append(btn)}
   document.getElementById("jev-oos").textContent=s.oos_baseline.status+": "+s.oos_baseline.reason;
  }catch(e){status.textContent="JEV unavailable / خروجی معتبر در دسترس نیست";document.getElementById("jev-spot-status").textContent="—"}
 }
