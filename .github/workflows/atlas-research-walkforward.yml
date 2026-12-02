@@ -1,8 +1,7 @@
 name: ATLAS Weekly Research Audits
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '15 4 * * 1'
+  # Legacy database jobs: manual recovery only while cloud database is restricted.
 permissions:
   contents: read
 concurrency:

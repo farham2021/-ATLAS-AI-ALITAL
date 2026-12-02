@@ -2,8 +2,6 @@ name: ATLAS Scheduled Market Reports
 on:
   schedule:
     - cron: '15 1,5,9,13,17,21 * * *'
-    - cron: '20 15 * * *'
-    - cron: '35 15 * * *'
   workflow_dispatch:
     inputs:
       task:

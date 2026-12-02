@@ -1,7 +1,6 @@
 name: ATLAS Hourly Market & Risk Pipeline
 on:
-  schedule:
-    - cron: '23 * * * *'
+  # Legacy database jobs: manual recovery only while cloud database is restricted.
   workflow_dispatch:
 permissions:
   contents: read

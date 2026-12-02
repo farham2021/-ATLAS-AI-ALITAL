@@ -1,11 +1,6 @@
 name: ATLAS Alerts and Risk Delivery
 on:
-  schedule:
-    - cron: '*/15 * * * *'
-    - cron: '11,41 * * * *'
-    - cron: '0 7 * * *'
-    - cron: '30 12 * * *'
-    - cron: '0 18 * * *'
+  # Legacy database jobs: manual recovery only while cloud database is restricted.
   workflow_dispatch:
     inputs:
       task:
