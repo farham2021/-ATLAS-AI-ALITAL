@@ -1,10 +1,18 @@
-name: ATLAS Supabase Read-Only Connection Check
+name: ATLAS Manual Operations
 on:
   workflow_dispatch:
+    inputs:
+      task:
+        description: 'Select operation explicitly'
+        type: choice
+        required: true
+        default: connection_check
+        options: [connection_check, database_archive, private_report, telegram_diagnostic]
 permissions:
   contents: read
 jobs:
   verify:
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'connection_check'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
@@ -18,6 +26,58 @@ jobs:
           host=urllib.parse.urlsplit(url).hostname or ''
           ref=host.removesuffix('.supabase.co') if host.endswith('.supabase.co') else 'invalid'
           print('Configured project ref:',ref)
-          print('Matches connected project:',ref=='dhasxrsnrubryjnictzi')
-          if ref=='invalid':sys.exit(1)
+          print('Matches connected project:',ref=='onnyytvtfcvlzkagijzz')
+          if ref!='onnyytvtfcvlzkagijzz':sys.exit(1)
           PY
+  archive:
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'database_archive'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Export private archive via direct database connection
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          DATABASE_URL: ${{ secrets.ATLAS_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          test -n "$DATABASE_URL" || { echo "::error::ATLAS_DATABASE_URL secret is required"; exit 1; }
+          python3 scripts/atlas_db_archive.py
+  private-report:
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'private_report'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Send real data market status to private Telegram
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python atlas_private_market_report.py
+  telegram-diagnostic:
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'telegram_diagnostic'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Verify receipt helper
+        run: |
+          python -m unittest -v test_atlas_telegram_receipts.py
+          python -m py_compile atlas_telegram_receipts.py atlas_telegram_delivery_test.py
+      - name: Send harmless private and group diagnostics and verify receipts
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_GROUP_CHAT_ID: ${{ secrets.TELEGRAM_GROUP_CHAT_ID }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+        run: python atlas_telegram_delivery_test.py
