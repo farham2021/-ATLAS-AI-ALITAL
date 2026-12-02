@@ -109,7 +109,7 @@ jobs:
           if(!mainScript)throw Error('missing main dashboard script');
           new Function(mainScript);
           for(const id of ['operations','laboratory','metals'])if(!main.includes('id="'+id+'"'))throw Error('missing dashboard section '+id);
-          if(!main.includes('labReference')||!main.includes("BASE+'/api/status'"))throw Error('unified integrations missing');
+          if(!main.includes('labReference')||!main.includes("window.atlasDeskPublic('/api/status'"))throw Error('unified integrations missing');
           if(!main.includes('per_page=100&page=1')||!main.includes('labLoadCoinCatalog')||!main.includes('labFallbackSymbols'))throw Error('top 100 coin catalog missing');
           const labSelect=main.split('<select id="labSymbol"')[1]?.split('</select>')[0];
           if(!labSelect||(labSelect.match(/<option /g)||[]).length<50)throw Error('initial crypto menu has fewer than 50 symbols');
@@ -123,6 +123,7 @@ jobs:
           cp index.html _site/jev/index.html
           cp -a assets/. _site/assets/
           cp -a docs/. _site/desk/
+          node tests/atlas-web-smoke-desk.cjs --fixture _site/atlas_state.jev.json
       - name: Serve checked-out site (avoid GitHub Pages deployment race)
         run: |
           python3 -m http.server 8765 --directory _site > /tmp/atlas-web-http.log 2>&1 &
@@ -182,40 +183,10 @@ jobs:
         env:
           ATLAS_TEST_URL: http://127.0.0.1:8765/
         run: node tests/atlas-web-smoke-root.cjs
-      - name: Desktop and mobile smoke
-        env:
-          ATLAS_TEST_URL: http://127.0.0.1:8765/desk/
-        run: node tests/atlas-web-smoke.cjs
       - if: always()
         uses: actions/upload-artifact@v4
         with:
           name: atlas-web-smoke-screenshots
           path: atlas-*.png
           if-no-files-found: ignore
-  public-api-smoke:
-    if: github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: Public API, unauthorized auth, and quant smoke
-        run: |
-          python - <<'PY'
-          import urllib.request,urllib.error,json
-          base='https://onnyytvtfcvlzkagijzz.supabase.co/functions/v1/atlas-web'
-          def fetch(path,expected=200,headers=None):
-              try:
-                  with urllib.request.urlopen(urllib.request.Request(base+path,headers=headers or {}),timeout=25) as r:
-                      status=r.status;body=json.load(r)
-              except urllib.error.HTTPError as e:
-                  status=e.code;body=json.loads(e.read())
-              assert status==expected,(path,status,body)
-              return body
-          account=fetch('/api/account',401)
-          assert account.get('error')=='authentication_required',account
-          symbols=fetch('/api/quant-symbols')
-          assert isinstance(symbols.get('symbols'),list)
-          for tf in ['1h','4h','24h','7d']:
-              heat=fetch('/api/market-heatmap?timeframe='+tf)
-              assert isinstance(heat.get('items'),list),(tf,heat)
-          print('Public API and denied unauthenticated account access passed')
-          PY
+  # Live legacy API checks remain in atlas-api-reliability.yml, separate from offline UI CI.

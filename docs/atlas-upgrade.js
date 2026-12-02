@@ -4,7 +4,7 @@ if(window.__atlasUiUpgradeLoaded)return;window.__atlasUiUpgradeLoaded=true;
 const SYMBOLS=['BTC','ETH','SOL','TON','SUI','LINK','XRP','ADA'];
 const EXCHANGE='wss://stream.binance.com:9443/stream?streams='+SYMBOLS.map(s=>s.toLowerCase()+'usdt@miniTicker').join('/');
 const state={ws:null,stopped:false,retry:0,lastSeen:0,quotes:new Map(),api:'unknown',cycles:'unknown',feed:'unknown',checkedAt:0,reconnectTimer:null,healthPending:false};
-const BASE='https://onnyytvtfcvlzkagijzz.supabase.co/functions/v1/atlas-web';
+
 const labels={fa:{ok:'سامانه: فعال',warn:'سامانه: هشدار',bad:'سامانه: خطا',unknown:'سامانه: در حال بررسی'},en:{ok:'System: healthy',warn:'System: warning',bad:'System: unavailable',unknown:'System: checking'}};
 const SLA={HOURLY:2.5,DEEP4H:6,DAILY16:28,NIGHTLY23:28};
 const language=()=>document.documentElement.lang==='en'?'en':'fa';

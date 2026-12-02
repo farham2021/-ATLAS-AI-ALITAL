@@ -23,8 +23,15 @@ jobs:
           python - <<'PY'
           import json,os,time,urllib.request,urllib.error
           base=os.environ['ATLAS_BASE']
-          paths=['/api/status','/api/overview','/api/live-terminal','/api/opportunity-lab','/api/crypto-top50-levels','/api/quant-symbols','/api/market-heatmap?timeframe=4h','/api/iran-relative-value','/api/iran-funds','/api/metals-analysis','/api/us-markets','/api/reports?cycle=HOURLY','/api/reports?cycle=DEEP4H','/api/reports?cycle=DAILY16','/api/reports?cycle=NIGHTLY23']
+          paths=['/api/status','/api/overview','/api/live-terminal','/api/opportunity-lab','/api/crypto-top50-levels','/api/quant-symbols','/api/market-heatmap?timeframe=1h','/api/market-heatmap?timeframe=4h','/api/market-heatmap?timeframe=24h','/api/market-heatmap?timeframe=7d','/api/iran-relative-value','/api/iran-funds','/api/metals-analysis','/api/us-markets','/api/reports?cycle=HOURLY','/api/reports?cycle=DEEP4H','/api/reports?cycle=DAILY16','/api/reports?cycle=NIGHTLY23']
           failures=[]
+          # Private API must reject an unauthenticated request; quota errors remain failures.
+          try:
+              urllib.request.urlopen(base+'/api/account',timeout=22)
+              failures.append('unauthenticated account unexpectedly accessible')
+          except urllib.error.HTTPError as e:
+              if e.code!=401:failures.append('account auth check HTTP '+str(e.code))
+          except Exception as e:failures.append('account auth check '+type(e).__name__)
           for path in paths:
               start=time.monotonic()
               try:
