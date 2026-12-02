@@ -52,7 +52,11 @@ window.atlasDeskPublic=async(path)=>{
    return reply({markets:{crypto:market(spot),iran:market(iran),metals:market(metals),us:market(us)},alerts:[],signals:[],checked_at:s.ts_utc,source:"JEV; production alerts/signals unavailable"});
   }
   if(key==="/api/opportunity-lab")return reply({checked_at:s.ts_utc,crypto:{items:[]},iran_stocks:{items:iran.map(x=>({...x,at:x.captured_at}))},fixed_income:{items:[]},relative_value:{items:[]},status:"RESEARCH_ONLY"});
-  if(key==="/api/overview")return reply({status:unavailable.length?"DEGRADED":"OK",unavailable_sources:unavailable,checked_at:s.ts_utc,cycles,alerts:[],crypto:spot,iran,iran_status:ir.status,iran_source:ir.source,iran_fx:fx,iran_funds:ir.funds||[],metals:[...metals,...fx],mtf:[],deep:[],opportunities:[]});
+  if(key==="/api/overview"){
+   const mtf=(s.assets||[]).filter(a=>Number.isFinite(a.price)&&Number.isFinite(a.ema200)&&fresh(a.candle_closed_at,5*3600000)).map(a=>({symbol:a.symbol,h4:a.price>a.ema200?"BULLISH":a.price<a.ema200?"BEARISH":"NEUTRAL",timestamp:a.candle_closed_at,source:a.source,market:"PERPETUAL_4H",rsi:a.rsi,ema200:a.ema200}));
+   const deep=(s.reports?.DEEP4H?.rows||[]).map(a=>({...a,asset_group:"PERPETUAL_4H_RESEARCH",confidence:null,decision_state:"RESEARCH_ONLY"}));
+   return reply({status:unavailable.length?"DEGRADED":"OK",unavailable_sources:unavailable,checked_at:s.ts_utc,cycles,alerts:[],crypto:spot,iran,iran_status:ir.status,iran_source:ir.source,iran_fx:fx,iran_funds:ir.funds||[],metals:[...metals,...fx],mtf,deep,opportunities:[]});
+  }
   if(key==="/api/iran-funds")return iran.length?reply({status:ir.status,items:ir.funds||[],latest_at:ir.retrieved_at,source:ir.source}):missing("Iran funds unavailable");
   if(key==="/api/iran-market")return iran.length||fx.length?reply(ir):missing("Iran market unavailable");
   if(key==="/api/status")return reply({status:"DEGRADED",checked_at:s.ts_utc,cycles,alerts:[],source:"JEV public snapshot; production status unavailable"});
