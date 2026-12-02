@@ -409,6 +409,7 @@ def derivatives_snapshot(now,read=get):
     return result
 
 def build(now=None,read=get,macro_fn=collect_macro_snapshot,news_fn=news_snapshot,iran_fn=iran_snapshot,oos_path=None):
+    live_clock=now is None
     now=now or utc_now()
     errors={}
     try:
@@ -447,7 +448,7 @@ def build(now=None,read=get,macro_fn=collect_macro_snapshot,news_fn=news_snapsho
     radar=build_radar_and_reports(assets,metals,iran,now)
     us=us_snapshot(now,read)
     if us["quotes_status"]!="OK":errors["us_quotes"]=us["quotes_status"]
-    derivatives=derivatives_snapshot(now,read)
+    derivatives=derivatives_snapshot(utc_now() if live_clock else now,read)
     if derivatives["status"]!="OK":errors["derivatives"]=derivatives["status"]
     return {"schema":VERSION,"derivatives":derivatives,"radar":radar,"reports":radar["cycles"],"iran":iran,"metals":metals,"us":us,"news":news,"liquidity":liquidity,"ts_utc":iso(now),"status":"PARTIAL" if errors else "OK","tokens_used":0,"supabase_reads":0,"market":"PERPETUAL_4H_RESEARCH","assets":assets,"top50":ranking,"macro":macro,"oos_baseline":read_oos(oos_path),"errors":errors}
 
