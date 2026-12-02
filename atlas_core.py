@@ -191,6 +191,30 @@ def us_catalog():
     return {"market":"US","source":"TradingView external chart catalog","groups":US_GROUPS,"symbols":[s for group in US_GROUPS.values() for s in group],"mode":"external_chart","quotes_status":"NOT_INCLUDED"}
 
 NEWS_FEEDS={"Cointelegraph":"https://cointelegraph.com/rss","CoinDesk":"https://www.coindesk.com/arc/outboundfeeds/rss/?outputType=xml","Decrypt":"https://decrypt.co/feed"}
+US_QUOTES={"TVC:SPX":"^GSPC","NASDAQ:NDX":"^NDX","TVC:DJI":"^DJI","TVC:VIX":"^VIX","TVC:DXY":"DX-Y.NYB"}
+def us_snapshot(now,read=get):
+    out=us_catalog()
+    def one(pair):
+        symbol,ticker=pair
+        for host in ("query1.finance.yahoo.com","query2.finance.yahoo.com"):
+            try:
+                payload=read("https://"+host+"/v8/finance/chart/"+urllib.parse.quote(ticker,safe=""),{"interval":"1h","range":"5d"},{"User-Agent":"Mozilla/5.0 ATLAS-JEV"})
+                r=payload["chart"]["result"][0]
+                if r.get("meta",{}).get("symbol")!=ticker:raise ValueError("instrument mismatch")
+                points=[]
+                for t,p in zip(r.get("timestamp",[]),r["indicators"]["quote"][0]["close"]):
+                    t=num(t);p=num(p)
+                    if t is not None and p is not None and p>0 and t+3600<=now.timestamp():points.append((t+3600,p))
+                if not points:raise ValueError("no closed observation")
+                t,p=max(points)
+                return {"symbol":symbol,"instrument":ticker,"price":p,"unit":"index points","source":"Yahoo Finance","captured_at":iso(dt.datetime.fromtimestamp(t,UTC)),"status":"STALE" if now.timestamp()-t>72*3600 else "OK","timestamp_type":"hourly observation end; not live"}
+            except Exception:continue
+        return {"symbol":symbol,"instrument":ticker,"status":"UNAVAILABLE","source":"Yahoo Finance"}
+    with ThreadPoolExecutor(max_workers=3) as pool:out["quotes"]=list(pool.map(one,US_QUOTES.items()))
+    n=sum(x["status"]=="OK" for x in out["quotes"])
+    out["quotes_status"]="OK" if n==len(US_QUOTES) else "PARTIAL" if n else "UNAVAILABLE"
+    return out
+
 def rss(url):
     req=urllib.request.Request(url,headers={"User-Agent":"ATLAS-NewsReader/3.0","Accept":"application/rss+xml, application/xml, text/xml"})
     with urllib.request.urlopen(req,timeout=8) as response:data=response.read(1_000_001)
@@ -386,7 +410,9 @@ def build(now=None,read=get,macro_fn=collect_macro_snapshot,news_fn=news_snapsho
     if iran["status"]!="OK":errors["iran"]="UNAVAILABLE"
     if iran["fx_status"]!="OK":errors["iran_fx"]="UNAVAILABLE"
     radar=build_radar_and_reports(assets,metals,iran,now)
-    return {"schema":VERSION,"radar":radar,"reports":radar["cycles"],"iran":iran,"metals":metals,"us":us_catalog(),"news":news,"liquidity":liquidity,"ts_utc":iso(now),"status":"PARTIAL" if errors else "OK","tokens_used":0,"supabase_reads":0,"market":"PERPETUAL_4H_RESEARCH","assets":assets,"top50":ranking,"macro":macro,"oos_baseline":read_oos(oos_path),"errors":errors}
+    us=us_snapshot(now,read)
+    if us["quotes_status"]!="OK":errors["us_quotes"]=us["quotes_status"]
+    return {"schema":VERSION,"radar":radar,"reports":radar["cycles"],"iran":iran,"metals":metals,"us":us,"news":news,"liquidity":liquidity,"ts_utc":iso(now),"status":"PARTIAL" if errors else "OK","tokens_used":0,"supabase_reads":0,"market":"PERPETUAL_4H_RESEARCH","assets":assets,"top50":ranking,"macro":macro,"oos_baseline":read_oos(oos_path),"errors":errors}
 
 def encode(state):
     # Store canonical JSON as text to avoid Python/JS number serialization differences.
@@ -399,6 +425,49 @@ def emit(path,state):
     with tempfile.NamedTemporaryFile(mode="w",encoding="utf-8",dir=path.parent,delete=False) as f:
         f.write(data);tmp=f.name
     os.replace(tmp,path)
+
+def validate_snapshot(data, *, now=None, fixture=False):
+    """Check exact bytes, schema and explicit section contracts, not invented availability."""
+    env=json.loads(data)
+    if env.get("schema")!=VERSION or not isinstance(env.get("payload"),str):raise ValueError("invalid envelope")
+    raw=env["payload"]
+    if len(raw.encode())>1_000_000 or hashlib.sha256(raw.encode()).hexdigest()!=env.get("sha256"):raise ValueError("invalid SHA-256")
+    s=json.loads(raw,parse_constant=lambda x: (_ for _ in ()).throw(ValueError("nonfinite JSON")))
+    if s.get("schema")!=VERSION or s.get("tokens_used")!=0 or s.get("supabase_reads")!=0:raise ValueError("invalid JEV contract")
+    age=((now or utc_now())-dt.datetime.fromisoformat(s["ts_utc"].replace("Z","+00:00"))).total_seconds()
+    if not -300<=age<=5*3600:raise ValueError("stale JEV")
+    for k in ("metals","us","iran","reports","macro","radar","oos_baseline","news","errors"):
+        if not isinstance(s.get(k),dict):raise ValueError("missing section "+k)
+    if not isinstance(s.get("assets"),list):raise ValueError("missing assets")
+    for k in ("XAUUSD","XAGUSD"):
+        m=s["metals"].get(k)
+        if not isinstance(m,dict) or m.get("symbol")!=k or m.get("status") not in ("OK","STALE","UNAVAILABLE"):raise ValueError("missing metal contract "+k)
+        if m["status"] in ("OK","STALE") and (num(m.get("latest_price")) is None or m["latest_price"]<=0 or not m.get("unit") or not m.get("latest_at")):raise ValueError("bad metal quote "+k)
+    for k in ("items","funds","fx"):
+        if not isinstance(s["iran"].get(k),list):raise ValueError("missing Iran "+k)
+    for cycle in ("HOURLY","DEEP4H","DAILY16","NIGHTLY23"):
+        row=s["reports"].get(cycle)
+        if not isinstance(row,dict) or row.get("status") not in ("SNAPSHOT_VIEW","NO_DATA") or not isinstance(row.get("rows"),list):raise ValueError("missing report "+cycle)
+    ranking=s.get("top50")
+    if ranking is not None and (not isinstance(ranking,dict) or len(ranking.get("items",[]))!=50):raise ValueError("incomplete Top50")
+    if not isinstance(s["us"].get("symbols"),list) or not isinstance(s["macro"].get("events"),list):raise ValueError("missing catalog")
+    return s
+
+def validate_site(base, *, live=False):
+    """Validate both published paths; no credentials, no Supabase, no raw market downloads."""
+    if live:
+        base=base.rstrip("/")
+        def load(name):
+            req=urllib.request.Request(base+"/"+name,headers={"Accept":"application/json","User-Agent":"ATLAS-JEV-Health/3.0","Cache-Control":"no-cache"})
+            with urllib.request.urlopen(req,timeout=20) as res:return res.read(2_000_001)
+    else:
+        def load(name):return (Path(base)/name).read_bytes()
+    first=load("atlas_state.jev.json");second=load("desk/atlas_state.jev.json")
+    s=validate_snapshot(first)
+    validate_snapshot(second)
+    if first!=second:raise ValueError("published snapshot copies differ")
+    print("JEV SHA/schema/paths PASS | status:",s["status"],"| errors:",json.dumps(s["errors"],ensure_ascii=False),"| Iran:",len(s["iran"]["items"]),"| OOS:",s["oos_baseline"].get("status"))
+    return s
 
 def self_test():
     from unittest.mock import patch
@@ -439,7 +508,7 @@ def self_test():
     assert s["reports"]["DEEP4H"]["status"]=="SNAPSHOT_VIEW"
     assert hashlib.sha256(encode(s)["payload"].encode()).hexdigest()==encode(s)["sha256"]
     with tempfile.TemporaryDirectory() as d:
-        p=Path(d)/"state.json";emit(p,s);assert json.loads(p.read_text())==encode(s)
+        p=Path(d)/"state.json";emit(p,s);assert json.loads(p.read_text())==encode(s);assert validate_snapshot(p.read_bytes(),now=now)["schema"]==VERSION
     bad=build(now,lambda *a,**k: {},lambda:{"status":"UNAVAILABLE","events":[]},lambda now:{"items":[],"degraded":True},lambda now:{"status":"UNAVAILABLE","fx_status":"UNAVAILABLE","items":[],"funds":[],"fx":[]})
     assert bad["status"]=="PARTIAL" and bad["top50"] is None and not bad["assets"]
     print("JEV offline contracts PASS")
@@ -449,8 +518,12 @@ def main():
     p.add_argument("--output",default="atlas_state.jev.json")
     p.add_argument("--self-test",action="store_true")
     p.add_argument("--oos-dir",default=None)
+    p.add_argument("--validate-site",default=None)
+    p.add_argument("--validate-live",default=None)
     args=p.parse_args()
-    if args.self_test:self_test()
+    if args.validate_site:validate_site(args.validate_site)
+    elif args.validate_live:validate_site(args.validate_live,live=True)
+    elif args.self_test:self_test()
     else:
         state=build(oos_path=args.oos_dir);emit(args.output,state)
         print("JEV:",state["status"],"perp:",len(state["assets"]),"top50:",state["top50"] is not None,"iran:",len(state["iran"]["items"]),"iran_source:",state["iran"]["source"],"fx:",len(state["iran"]["fx"]),"funds:",len(state["iran"]["funds"]),"iran_errors:",state["iran"]["errors"])

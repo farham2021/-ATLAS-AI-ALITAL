@@ -3,7 +3,9 @@ const { chromium, devices } = require('playwright');
  const browser=await chromium.launch({headless:true}); const failures=[];
  for(const device of ['Desktop Chrome','iPhone 13']){
   const context=await browser.newContext(device==='Desktop Chrome'?{viewport:{width:1365,height:900}}:{...devices['iPhone 13']});
-  const page=await context.newPage(); const errors=[];
+  const page=await context.newPage(); const errors=[],db=[];const origin=new URL(process.env.ATLAS_TEST_URL||'http://127.0.0.1:8765/').origin;
+  page.on('request',req=>{if(new URL(req.url()).hostname.endsWith('.supabase.co'))db.push(req.url())});
+  await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
   page.on('pageerror',e=>errors.push(e.stack||e.message));
   const response=await page.goto(process.env.ATLAS_TEST_URL||'http://127.0.0.1:8765/',{waitUntil:'domcontentloaded',timeout:45000});
   if(!response?.ok())failures.push(device+' root HTTP '+response?.status());
@@ -12,6 +14,7 @@ const { chromium, devices } = require('playwright');
   }
   await page.waitForTimeout(1200);
   failures.push(...errors.map(e=>device+' JS '+e));
+  if(db.length)failures.push(device+' public root Supabase requests: '+db.join(', '));
   await page.screenshot({path:'atlas-root-'+device.replaceAll(' ','-')+'.png',fullPage:true});
   await context.close();
  }

@@ -3,14 +3,21 @@
 "use strict";
 const src=document.currentScript?.src;
 const stateUrl=new URL("../atlas_state.jev.json",src||location.href);
+const candidates=[...new Set([stateUrl.href,new URL("./atlas_state.jev.json",location.href).href,new URL("../atlas_state.jev.json",location.href).href])].filter(x=>new URL(x).origin===location.origin);
 let pending=null, checked=0;
 function fresh(t,ms){const age=Date.now()-Date.parse(t);return Number.isFinite(age)&&age>=-300000&&age<=ms}
 async function state(){
  if(pending&&Date.now()-checked<60000)return pending;
  checked=Date.now();
  pending=(async()=>{
-   const r=await fetch(stateUrl,{cache:"no-cache",signal:AbortSignal.timeout(10000)});
-   if(!r.ok)throw Error("JEV HTTP "+r.status);
+   let r;
+   // Only a missing path permits fallback; corrupt or stale bytes must fail closed.
+   for(const url of candidates){
+     r=await fetch(url,{cache:"no-cache",signal:AbortSignal.timeout(10000)});
+     if(r.ok)break;
+     if(r.status!==404)throw Error("JEV HTTP "+r.status);
+   }
+   if(!r?.ok)throw Error("JEV snapshot missing at all same-origin paths");
    const env=await r.json();
    if(env.schema!=="ATLAS_JEV_V3"||typeof env.payload!=="string"||env.payload.length>1000000||!crypto.subtle)throw Error("JEV envelope");
    const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(env.payload));
@@ -35,6 +42,16 @@ window.atlasDeskPublic=async(path)=>{
   const cycles=Object.entries(s.reports||{}).map(([cycle,v])=>({cycle,completed_at:null,generated_at:v.generated_at,status:v.status}));
   const ir=s.iran||{}, iran=Array.isArray(ir.items)?ir.items:[], fx=Array.isArray(ir.fx)?ir.fx:[];
   const unavailable=[...(!iran.length?["Iran stocks"]:[]),...(!fx.length?["Iran FX"]:[]),...(!spot.length?["crypto ranking"]:[])];
+  if(key==="/api/crypto-top50-levels")return s.top50?reply(s.top50):missing("Top50 unavailable");
+  if(key==="/api/quant-symbols"){const symbols=(s.assets||[]).map(a=>({symbol:a.symbol,has4h:true,has1d:false}));return reply({symbols,count:symbols.length});}
+  if(key==="/api/quant-v4")return reply({status:"INSUFFICIENT_DATA",reason:"Full 4H/1D Quant v4 history not included in JEV",available_4h:null,available_1d:null});
+  if(key==="/api/market-heatmap"){const tf=url.searchParams.get("timeframe");const items=(s.top50?.items||[]).map(a=>({symbol:a.symbol,status:tf==="24h"&&Number.isFinite(a.price_change_24h)?"OK":"UNAVAILABLE",change_pct:tf==="24h"?a.price_change_24h:null,updated_at:a.price_at,source:"CoinGecko"}));return reply({items,count:items.length,source:"JEV / CoinGecko",as_of:s.ts_utc});}
+  if(key==="/api/live-terminal"){
+   const market=(rows)=>({items:rows,count:rows.length,status:rows.length?"SNAPSHOT":"UNAVAILABLE",updated_at:rows[0]?.captured_at||null});
+   const us=(s.us?.quotes||[]).filter(x=>x.status==="OK"||x.status==="STALE");
+   return reply({markets:{crypto:market(spot),iran:market(iran),metals:market(metals),us:market(us)},alerts:[],signals:[],checked_at:s.ts_utc,source:"JEV; production alerts/signals unavailable"});
+  }
+  if(key==="/api/opportunity-lab")return reply({checked_at:s.ts_utc,crypto:{items:[]},iran_stocks:{items:iran.map(x=>({...x,at:x.captured_at}))},fixed_income:{items:[]},relative_value:{items:[]},status:"RESEARCH_ONLY"});
   if(key==="/api/overview")return reply({status:unavailable.length?"DEGRADED":"OK",unavailable_sources:unavailable,checked_at:s.ts_utc,cycles,alerts:[],crypto:spot,iran,iran_status:ir.status,iran_source:ir.source,iran_fx:fx,iran_funds:ir.funds||[],metals:[...metals,...fx],mtf:[],deep:[],opportunities:[]});
   if(key==="/api/iran-funds")return iran.length?reply({status:ir.status,items:ir.funds||[],latest_at:ir.retrieved_at,source:ir.source}):missing("Iran funds unavailable");
   if(key==="/api/iran-market")return iran.length||fx.length?reply(ir):missing("Iran market unavailable");
@@ -50,7 +67,7 @@ window.atlasDeskPublic=async(path)=>{
    return reply({...s.news,items});
   }
   if(key==="/api/futures")return reply({mode:"paper_only",signals:(s.assets||[]).filter(x=>["LONG","SHORT"].includes(x.side)).map(x=>({...x,updated_at:x.candle_closed_at,lifecycle_state:"RESEARCH_ONLY",confidence:null})),warning:"JEV research only; no confirmed production signals"});
-  if(key==="/api/reports"){const v=s.reports?.[url.searchParams.get("cycle")];return reply(v?{...v,run:{completed_at:null},rows:v.rows||[]}: {status:"NO_DATA",rows:[],summary:"No JEV report generated"});}
+  if(key==="/api/reports"){const v=s.reports?.[url.searchParams.get("cycle")];return reply(v?{...v,cycle:url.searchParams.get("cycle"),source:"JEV research snapshot",run:{completed_at:null,status:v.status},rows:v.rows||[]}: {status:"NO_DATA",rows:[],summary:"No JEV report generated"});}
   if(key==="/api/intelligence")return reply({radar:s.radar?.risk_radar||[],coverage:s.radar?.coverage||{},method:s.radar?.method,performance:{evaluated:null,hit_rate:null},signals:[],oos:s.oos_baseline});
   if(key==="/api/quant-risk")return missing("risk history not included in JEV");
   if(key==="/api/iran-relative-value")return missing("verified Iran FX and retail prices not included in JEV");

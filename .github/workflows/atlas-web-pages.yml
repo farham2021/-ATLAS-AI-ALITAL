@@ -13,6 +13,7 @@ on:
       - 'index.html'
       - 'assets/atlas-ui.js'
       - 'atlas-dashboard.html'
+      - 'docs/**'
       - '.github/workflows/atlas-web-pages.yml'
   push:
     branches: [main]
@@ -77,7 +78,10 @@ jobs:
         env:
           COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
           BRSAPI_API_KEY: ${{ secrets.BRSAPI_API_KEY }}
-        run: python atlas_core.py --output _site/atlas_state.jev.json --oos-dir /tmp/atlas-oos
+        run: |
+          python atlas_core.py --output _site/atlas_state.jev.json --oos-dir /tmp/atlas-oos
+          cp _site/atlas_state.jev.json _site/desk/atlas_state.jev.json
+          python atlas_core.py --validate-site _site
       - name: Generate fail-closed CoinGlass derivatives snapshot
         if: github.event_name != 'pull_request'
         env:

@@ -124,6 +124,8 @@ jobs:
           cp -a assets/. _site/assets/
           cp -a docs/. _site/desk/
           node tests/atlas-web-smoke-desk.cjs --fixture _site/atlas_state.jev.json
+          cp _site/atlas_state.jev.json _site/desk/atlas_state.jev.json
+          python atlas_core.py --validate-site _site
       - name: Serve checked-out site (avoid GitHub Pages deployment race)
         run: |
           python3 -m http.server 8765 --directory _site > /tmp/atlas-web-http.log 2>&1 &
@@ -189,4 +191,4 @@ jobs:
           name: atlas-web-smoke-screenshots
           path: atlas-*.png
           if-no-files-found: ignore
-  # Live legacy API checks remain in atlas-api-reliability.yml, separate from offline UI CI.
+  # Scheduled public JEV health is separate from offline UI CI.
