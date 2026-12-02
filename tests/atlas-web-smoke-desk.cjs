@@ -4,7 +4,7 @@ const {createHash}=require('node:crypto');
 function fixture(){
  const now=new Date().toISOString();
  const metal=(symbol,instrument,price)=>({symbol,instrument,source:'OKX perpetual',proxy:true,latest_price:price,unit:'USDT/troy oz (perpetual; NOT spot)',latest_at:now,sample_count:250,coverage_hours:996,changes:[{hours:4,status:'observed',change_pct:1,direction:'up'}],stale:false,status:'OK',ema200:price*.98,atr14:10,bias:'BULLISH',decision:'WAIT'});
- const state={schema:'ATLAS_JEV_V3',ts_utc:now,status:'PARTIAL',tokens_used:0,supabase_reads:0,errors:{},top50:{checked_at:now,items:Array.from({length:50},(_,i)=>({rank:i+1,symbol:i===0?'BTC':'T'+i,name:'Fixture '+i,price_usd:100+i,price_at:now,price_change_24h:0}))},assets:[],metals:{XAUUSD:metal('XAUUSD','XAU-USDT-SWAP',2400),XAGUSD:metal('XAGUSD','XAG-USDT-SWAP',30)},us:{groups:{indices:['TVC:SPX'],mega_cap:['NASDAQ:AAPL'],etfs:['AMEX:SPY'],futures:['CME_MINI:ES1!']},symbols:['NASDAQ:AAPL','TVC:SPX'],mode:'external_chart',quotes_status:'NOT_INCLUDED'},news:{items:[{title:'Bitcoin fixture headline',link:'https://example.com/fixture',source:'Fixture',published:now}],sources_ok:['Fixture'],degraded:false},macro:{status:'EMPTY',fetched_at_utc:now,events:[]},liquidity:{status:'EMPTY',items:[]},oos_baseline:{status:'NOT_INCLUDED',reason:'offline test fixture only'}};
+ const state={schema:'ATLAS_JEV_V3',ts_utc:now,status:'PARTIAL',tokens_used:0,supabase_reads:0,errors:{},top50:{checked_at:now,items:Array.from({length:50},(_,i)=>({rank:i+1,symbol:i===0?'BTC':'T'+i,name:'Fixture '+i,price_usd:100+i,price_at:now,price_change_24h:0}))},assets:[],iran:{status:'OK',source:'BRSAPI',retrieved_at:now,items:[{symbol:'فولاد',name:'فولاد مبارکه',price:2500,price_toman:250,pct:2,captured_at:now,source:'BRSAPI'},{symbol:'طلا',name:'صندوق طلا',price:5000,price_toman:500,pct:1,captured_at:now,source:'BRSAPI'}],funds:[{symbol:'طلا',name:'صندوق طلا',price:5000,price_toman:500,nav:null}],fx:[{symbol:'USD_IRR',price:1000000,price_toman:100000,captured_at:now}]},metals:{XAUUSD:metal('XAUUSD','XAU-USDT-SWAP',2400),XAGUSD:metal('XAGUSD','XAG-USDT-SWAP',30)},us:{groups:{indices:['TVC:SPX'],mega_cap:['NASDAQ:AAPL'],etfs:['AMEX:SPY'],futures:['CME_MINI:ES1!']},symbols:['NASDAQ:AAPL','TVC:SPX'],mode:'external_chart',quotes_status:'NOT_INCLUDED'},news:{items:[{title:'Bitcoin fixture headline',link:'https://example.com/fixture',source:'Fixture',published:now}],sources_ok:['Fixture'],degraded:false},macro:{status:'EMPTY',fetched_at_utc:now,events:[]},liquidity:{status:'EMPTY',items:[]},oos_baseline:{status:'NOT_INCLUDED',reason:'offline test fixture only'}};
  const payload=JSON.stringify(state);
  return JSON.stringify({schema:state.schema,payload,sha256:createHash('sha256').update(payload).digest('hex')});
 }
@@ -31,6 +31,14 @@ else (async()=>{
   }
   await tab('crypto','markets');
   assert.match(await page.locator('#cryptolist').innerText(),/BTC/);
+  await tab('iran','markets');
+  await page.waitForFunction(()=>document.querySelectorAll('#iranSymbol option').length===2);
+  assert.match(await page.locator('#iranlist').innerText(),/فولاد/);
+  await page.locator('#iranSymbol').selectOption('فولاد');await page.locator('#iranAnalyze').click();
+  assert.match(await page.locator('#iranAnalysis').innerText(),/250/);
+  await page.locator('#iran-search').fill('طلا');assert.equal(await page.locator('#iranlist .row').count(),1);
+  assert.match(await page.locator('#iran-fx-list').innerText(),/100,000/);
+  assert.match(await page.locator('#iran-fund-list').innerText(),/طلا/);
   await tab('metals','markets');
   await page.locator('#metalSymbol').selectOption('XAUUSD');
   await page.locator('#metalTf').selectOption('4h');

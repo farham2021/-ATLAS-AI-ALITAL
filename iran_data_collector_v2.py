@@ -205,8 +205,8 @@ def _brs_pick_currency(records, code, fa_tokens=(), en_tokens=()):
     scored.sort(key=lambda z:z[0], reverse=True)
     return scored[0][1]
 
-def brs_gold_currency_rows():
-    d=brs_get("/Market/Gold_Currency.php")
+def brs_gold_currency_rows(data=None):
+    d=brs_get("/Market/Gold_Currency.php") if data is None else data
     if not isinstance(d,dict):return []
     out=[];ts=now()
 

@@ -5,6 +5,7 @@ on:
   pull_request:
     paths:
       - 'atlas_core.py'
+      - 'iran_data_collector_v2.py'
       - 'index.html'
       - 'assets/atlas-ui.js'
       - 'atlas-dashboard.html'
@@ -13,6 +14,7 @@ on:
     branches: [main]
     paths:
       - 'atlas_core.py'
+      - 'iran_data_collector_v2.py'
       - 'index.html'
       - 'docs/**'
       - 'assets/**'
@@ -60,6 +62,7 @@ jobs:
         if: github.event_name != 'pull_request'
         env:
           COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
+          BRSAPI_API_KEY: ${{ secrets.BRSAPI_API_KEY }}
         run: python atlas_core.py --output _site/atlas_state.jev.json
       - name: Generate fail-closed CoinGlass derivatives snapshot
         if: github.event_name != 'pull_request'
