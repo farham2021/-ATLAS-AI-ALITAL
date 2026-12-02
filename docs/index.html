@@ -29,7 +29,9 @@ function renderRows(id,items,fn){const el=$(id);el.replaceChildren(...(items.len
 const atlasGroups=[['home','🏠 پیشخوان',['home']],['markets','📊 بازارها',['crypto','iran','metals','us','news','charts']],['lab','🧪 آزمایشگاه و سبد',['laboratory','portfolio','futures']],['ai','🧠 رادار و عملیات',['radar','alerts','reports','opportunities','operations']]];
 const atlasGroupOf=id=>atlasGroups.find(([, ,ids])=>ids.includes(id))?.[0]||'home';
 function atlasSelectGroup(group){document.querySelectorAll('#atlas-primary-nav button').forEach(b=>{const active=b.dataset.group===group;b.classList.toggle('active',active);b.setAttribute('aria-current',active?'page':'false')});let visible=0;document.querySelectorAll('#nav button').forEach(b=>{b.hidden=atlasGroupOf(b.dataset.tab)!==group;if(!b.hidden)visible++});$('nav').hidden=visible<=1;}
-function switchTab(id){tabs.forEach(([k])=>{$(k).hidden=k!==id});document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('active',b.dataset.tab===id));atlasSelectGroup(atlasGroupOf(id));}
+let activeDeskTab='home';
+function renderScopedNotice(){const missing=state.unavailable_sources||[];const labels={'Iran stocks':'بورس ایران','Iran FX':'ارز ایران','crypto ranking':'رتبه‌بندی کریپتو'};const affected=activeDeskTab==='iran'?missing.filter(x=>x.startsWith('Iran')):activeDeskTab==='metals'?missing.filter(x=>x==='Iran FX'):activeDeskTab==='crypto'?missing.filter(x=>x==='crypto ranking'):[];$('notice').textContent=affected.length?(currentLang==='en'?'Unavailable in this panel: ':'منابع ناموجود در این بخش: ')+affected.map(x=>currentLang==='en'?x:(labels[x]||x)).join('، '):'';}
+function switchTab(id){activeDeskTab=id;tabs.forEach(([k])=>{$(k).hidden=k!==id});document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('active',b.dataset.tab===id));atlasSelectGroup(atlasGroupOf(id));if(state.unavailable_sources)renderScopedNotice();}
 const atlasPrimary=document.createElement('nav');atlasPrimary.id='atlas-primary-nav';atlasPrimary.setAttribute('aria-label','منوی اصلی ATLAS');atlasPrimary.style.cssText='display:flex;gap:8px;overflow-x:auto;padding:10px 0';
 for(const [group,label,ids] of atlasGroups){const b=node('button',label);b.dataset.group=group;b.setAttribute('aria-selected','false');b.onclick=()=>switchTab(ids[0]);atlasPrimary.append(b)}
 $('nav').before(atlasPrimary);$('nav').dataset.atlasGrouped='true';
@@ -108,7 +110,7 @@ function renderIran(){const q=$('iran-search').value.trim().replace(/ي/g,'ی').
 $('iran-search').oninput=renderIran;
 $('analyze').onclick=analysis;$('iranAnalyze').onclick=iranAnalysis;$('refresh').onclick=load;
 
-async function load(){$('notice').textContent='';try{const r=await window.atlasDeskPublic('/api/overview',{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const d=await r.json();Object.assign(state,d);if(d.status==='DEGRADED')$('notice').textContent=(currentLang==='en'?'Partial data: unavailable sources — ':'دادهٔ ناقص؛ منابع در دسترس نیستند — ')+(Array.isArray(d.unavailable_sources)?d.unavailable_sources.join(', '):'unknown');$('metrics').replaceChildren(...[['وضعیت موتور','JEV snapshot'],['تعداد هشدارهای نمایشی','Unavailable'],['نمادهای کریپتو',String(d.crypto.length)],['نمادهای بورس ایران',d.iran.length?String(d.iran.length):'Unavailable']].map(([a,b])=>{const x=node('article','','card');x.append(node('small',a),node('div',b,'metric'));return x}));
+async function load(){$('notice').textContent='';try{const r=await window.atlasDeskPublic('/api/overview',{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const d=await r.json();Object.assign(state,d);renderScopedNotice();$('metrics').replaceChildren(...[['وضعیت موتور','JEV snapshot'],['تعداد هشدارهای نمایشی','Unavailable'],['نمادهای کریپتو',String(d.crypto.length)],['نمادهای بورس ایران',d.iran.length?String(d.iran.length):'Unavailable']].map(([a,b])=>{const x=node('article','','card');x.append(node('small',a),node('div',b,'metric'));return x}));
 const cf=x=>[x.cycle,fmt(x.completed_at)];renderRows('cycles',d.cycles,cf);renderRows('allcycles',d.cycles,cf);
 const af=x=>[[x.symbol,x.direction,x.timeframe].filter(Boolean).join(' · '),fmt(x.timestamp),String(x.direction).toLowerCase().includes('bull')?'up':''];renderRows('latest',d.alerts.slice(0,6),af);renderRows('allalerts',d.alerts,af);
 renderRows('cryptolist',d.crypto.slice(0,50),x=>[x.symbol,num(x.price)+' · '+fmt(x.captured_at)]);renderIran();
@@ -128,7 +130,7 @@ const sel=$('iranSymbol'),old=sel.value;sel.replaceChildren(...d.iran.filter(x=>
   const el=$(id);if(el)el.replaceChildren(node('div',message,'warn'));
  }
 } }load();
-window.atlasJevState().then(s=>{const el=document.getElementById('desk-jev-oos');if(el)el.textContent='OOS: '+s.oos_baseline.status+' · '+s.oos_baseline.reason;}).catch(()=>{});
+
 
 const initData=window.Telegram?.WebApp?.initData||"";let privateState=null;
 async function privateRequest(body){
@@ -277,10 +279,10 @@ async function loadReport(){
  const cycle=$('reportCycle').value,el=$('reportDetails');el.replaceChildren(node('div',currentLang==='en'?'Loading report…':'در حال دریافت گزارش…'));
  try{
   const r=await window.atlasDeskPublic('/api/reports?cycle='+encodeURIComponent(cycle),{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);
-  const d=await r.json();el.replaceChildren(node('div',(currentLang==='en'?'Latest completed: ':'آخرین اجرای موفق: ')+fmt(d.run?.completed_at)));
+  const d=await r.json();el.replaceChildren(node('div',(currentLang==='en'?'JEV snapshot report: ':'گزارش پژوهشی JEV: ')+fmt(d.generated_at)),node('p',d.summary||'داده گزارش موجود نیست','muted'),node('small','SNAPSHOT_VIEW · not a verified historical production run'));
   if(d.disclaimer)el.append(node('p',currentLang==='en'?'Showing snapshots near this cycle, not a complete original report.':'این‌ها رکوردهای تحلیلی نزدیک به زمان چرخه هستند، نه متن کامل گزارش اصلی.','warn'));
   const list=node('div','');el.append(list);if(!d.rows?.length){list.append(node('p',currentLang==='en'?'No stored report rows found for this run.':'رکورد تحلیلی مرتبط با این اجرا یافت نشد.','empty'));return}
-  for(const x of d.rows){const row=node('div','','row');row.append(node('span',x.symbol+' · '+(x.direction||'—')+' · '+(x.decision_state||'—')),node('span',(currentLang==='en'?'Confidence ':'اطمینان ')+num(x.confidence)+' · '+num(x.price),'tag'));list.append(row)}
+  for(const x of d.rows){const row=node('div','','row');row.append(node('span',x.symbol+' · '+(x.direction||'—')+' · '+(x.decision_state||'—')),node('span','RSI '+num(x.rsi)+' · EMA200 '+num(x.ema200)+' · '+num(x.price),'tag'));list.append(row)}
  }catch(e){el.replaceChildren(node('p',(currentLang==='en'?'Report error: ':'خطای گزارش: ')+String(e.message),'warn'))}
 }
 $('reportLoad').onclick=loadReport;$('reportCycle').onchange=loadReport;loadReport();
@@ -304,12 +306,12 @@ function renderIntelligence(){
  radarInfo.textContent=(currentLang==='en'?'Radar snapshot: ':'آخرین ثبت رادار: ')+(latestMs?new Intl.DateTimeFormat(currentLang==='en'?'en-GB':'fa-IR',{timeZone:'Asia/Tehran',dateStyle:'short',timeStyle:'short'}).format(new Date(latestMs)):'—')+' | '+(stale?(currentLang==='en'?'STALE / UNVERIFIED':'داده قدیمی یا نامعتبر'):(currentLang==='en'?'recent snapshot (not live signal)':'داده اخیر؛ نه سیگنال لحظه‌ای'));
  radarInfo.style.color=stale?'#ffcc8b':'#a4b7d2';
  const rows=radarData.filter(r=>$('radarFilter').value==='all'||r.alert_level===$('radarFilter').value);
- if(!rows.length){$('radarRows').replaceChildren(node('p','هیچ رکوردی در جدول رادار ریسک ثبت نشده است. این بخش هنوز داده عملیاتی ندارد؛ ابتدا باید گردآوری قیمت‌ها و محاسبه ریسک در موتور ATLAS فعال و صحت‌سنجی شود.','warn'))}else renderRows('radarRows',rows.slice(0,70),r=>[r.symbol+' · '+r.alert_level+' · '+r.risk_score+'/100'+(stale?' · STALE':''),
- (r.model_version?.includes('historical')?(currentLang==='en'?'Historical daily change (research): ':'تغییر روزانه تاریخی (پژوهشی): ')+num(r.volatility_24h_pct)+'%':(currentLang==='en'?'1h change: ':'تغییر ۱ ساعته: ')+num(r.change_1h_pct)+'% | '+(currentLang==='en'?'24h movement: ':'حرکت ۲۴ ساعته: ')+num(r.volatility_24h_pct)+'%')+' | '+fmt(r.captured_at)]);
- const p=intelligence.performance;
- $('auditStats').replaceChildren(node('div',(currentLang==='en'?'Evaluated signals: ':'سیگنال‌های ارزیابی‌شده: ')+p.evaluated+' | '+(currentLang==='en'?'Directional hit rate: ':'نرخ جهت درست: ')+(p.hit_rate===null?'N/A':(p.hit_rate*100).toFixed(1)+'%')));
- if(!intelligence.signals.length){$('auditRows').replaceChildren(node('p','هنوز هیچ سیگنالی در جدول ارزیابی ثبت نشده است. نرخ موفقیت قابل محاسبه نیست؛ این به معنی صفر بودن عملکرد معاملات نیست.','warn'))}else renderRows('auditRows',intelligence.signals.slice(0,35),x=>[x.symbol+' · '+(x.direction||'—')+' · '+x.status,
- (currentLang==='en'?'24h return: ':'بازده ۲۴ ساعته: ')+(x.return_pct===null?'N/A':num(x.return_pct)+'%')+' | '+fmt(x.signal_at)]);
+ if(!rows.length){$('radarRows').replaceChildren(node('p',currentLang==='en'?'No observations for this filter':'برای این فیلتر مشاهده‌ای موجود نیست','muted'))}else renderRows('radarRows',rows.slice(0,100),r=>[r.symbol+' · '+r.market+' · '+r.alert_level+' · '+r.risk_score+'/100'+(stale?' · STALE':''),r.regime+' | '+(r.rsi!=null?'RSI '+num(r.rsi)+' | ATR% '+num(r.atr_pct):'Observed change '+num(r.observed_change_pct)+'%')+' | '+fmt(r.captured_at)]);
+ const o=intelligence.oos||{};
+ $('auditStats').replaceChildren(node('div',currentLang==='en'?'Historical research (not production trades)':'پژوهش تاریخی (نه معاملات واقعی یا سیگنال‌های ارسالی)'));
+ $('desk-jev-oos').textContent='OOS: '+(o.status||'AWAITING_EVIDENCE')+' · '+(o.reason||'');
+ if(o.trades!=null)$('auditStats').append(node('p','Trades: '+o.trades+' | Win rate: '+(o.win_rate==null?'—':(100*o.win_rate).toFixed(2)+'%')+' | Net R: '+num(o.net_r)+' | MaxDD R: '+num(o.max_dd_r)+' | Funding: '+(o.funding_empirical?'Empirical':'Unverified / scenario')));
+ $('auditRows').replaceChildren(node('p',currentLang==='en'?'Production signal outcomes unavailable; historical research is separate.':'نتیجه سیگنال‌های عملیاتی تأیید نشده؛ بک‌تست تاریخی مستقل است.','muted'));
  translateUI();
 }
 $('radarFilter').onchange=renderIntelligence;$('radarRefresh').onclick=loadIntelligence;loadIntelligence();
@@ -496,7 +498,7 @@ $('quantRiskRun').onclick=async()=>{
 };
 
 /* Unified operational status and paper trading; no real execution. */
-async function loadOperations(){const e=$('opsError');e.textContent='';try{const r=await window.atlasDeskPublic('/api/status',{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const d=await r.json();$('opsService').textContent='JEV snapshot / production status unavailable | '+(d.checked_at||'');$('opsCount').textContent='Unavailable';$('opsRuns').replaceChildren(...(d.cycles||[]).map(x=>node('div',x.cycle+' — '+(x.completed_at?fmt(x.completed_at):'بدون اجرای ثبت‌شده'),'row')));$('opsAlerts').replaceChildren(...((d.alerts||[]).length?d.alerts.map(x=>node('div',[x.symbol,x.direction,x.timeframe,fmt(x.timestamp)].filter(Boolean).join(' | '),'row')):[node('div','داده عملیاتی هشدار در دسترس نیست','muted')]))}catch(err){$('opsService').textContent='نامشخص';e.textContent='خطا در دریافت وضعیت: '+String(err.message||err)}}
+async function loadOperations(){const e=$('opsError');e.textContent='';try{const r=await window.atlasDeskPublic('/api/status',{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const d=await r.json();$('opsService').textContent='JEV snapshot / production status unavailable | '+(d.checked_at||'');$('opsCount').textContent='Unavailable';$('opsRuns').replaceChildren(...(d.cycles||[]).map(x=>node('div',x.cycle+' — '+(x.generated_at?'JEV snapshot '+fmt(x.generated_at)+' · '+x.status:'بدون اجرای ثبت‌شده'),'row')));$('opsAlerts').replaceChildren(...((d.alerts||[]).length?d.alerts.map(x=>node('div',[x.symbol,x.direction,x.timeframe,fmt(x.timestamp)].filter(Boolean).join(' | '),'row')):[node('div','داده عملیاتی هشدار در دسترس نیست','muted')]))}catch(err){$('opsService').textContent='نامشخص';e.textContent='خطا در دریافت وضعیت: '+String(err.message||err)}}
 $('opsRefresh').onclick=loadOperations;
 const labIntervals={'1h':3600000,'4h':14400000,'1d':86400000};
 const labProviderIntervals={okx:{'1h':'1H','4h':'4H','1d':'1D'},bybit:{'1h':'60','4h':'240','1d':'D'}};

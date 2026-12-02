@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths:
       - 'atlas_futures_backtest_18m.py'
+      - 'atlas_futures_v2.py'
+      - 'atlas/trading/futures_costs.py'
       - 'test_atlas_futures_backtest_18m.py'
       - '.github/workflows/atlas-futures-18m-backtest.yml'
   schedule:
@@ -36,9 +38,21 @@ jobs:
           SYMBOLS: ${{ inputs.symbols || 'BTC,ETH,SOL' }}
           MONTHS: ${{ inputs.months || '18' }}
         run: python atlas_futures_backtest_18m.py --symbols "$SYMBOLS" --months "$MONTHS"
+      - name: Record historical research provenance
+        if: always()
+        run: |
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          from atlas_core import research_fingerprint
+          p=Path("atlas_backtest_results")
+          if (p/"summary.json").is_file() and (p/"trades.json").is_file():
+              (p/"provenance.json").write_text(json.dumps({"commit":os.environ["GITHUB_SHA"],"run_id":os.environ["GITHUB_RUN_ID"],"strategy_sha256":research_fingerprint()}))
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: atlas-futures-18m-research
           path: atlas_backtest_results/
+          retention-days: 90
           if-no-files-found: warn

@@ -1,5 +1,9 @@
 name: ATLAS Web Pages
 on:
+  workflow_run:
+    workflows: ['ATLAS Futures 18M Research Backtest']
+    types: [completed]
+    branches: [main]
   schedule:
     - cron: '5 */4 * * *'
   pull_request:
@@ -58,12 +62,22 @@ jobs:
           python -m py_compile atlas_core.py
           python atlas_core.py --self-test
           node --check assets/atlas-ui.js
+      - name: Retrieve latest compatible historical research artifact
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/atlas-oos
+          run_id="$(gh run list --workflow atlas-futures-18m-backtest.yml --branch main --status completed --limit 1 --json databaseId --jq '.[0].databaseId // empty' || true)"
+          if [[ "$run_id" =~ ^[0-9]+$ ]]; then
+            gh run download "$run_id" --name atlas-futures-18m-research --dir /tmp/atlas-oos || echo 'Historical research artifact unavailable'
+          fi
       - name: Generate public JEV snapshot (no database or LLM)
         if: github.event_name != 'pull_request'
         env:
           COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
           BRSAPI_API_KEY: ${{ secrets.BRSAPI_API_KEY }}
-        run: python atlas_core.py --output _site/atlas_state.jev.json
+        run: python atlas_core.py --output _site/atlas_state.jev.json --oos-dir /tmp/atlas-oos
       - name: Generate fail-closed CoinGlass derivatives snapshot
         if: github.event_name != 'pull_request'
         env:
@@ -72,15 +86,15 @@ jobs:
 
       - name: Validate generated site
         run: test -s _site/index.html && test -s _site/desk/index.html && test -s _site/jev/index.html
-      - if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.deploy == true)
+      - if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_run' || inputs.deploy == true)
         uses: actions/configure-pages@v5
-      - if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.deploy == true)
+      - if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_run' || inputs.deploy == true)
         uses: actions/upload-pages-artifact@v3
         with:
           path: _site
           name: github-pages
   deploy:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.deploy == true)
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_run' || inputs.deploy == true)
     needs: build
     runs-on: ubuntu-latest
     environment:
