@@ -94,7 +94,7 @@ window.atlasJevTop50=async()=>{
 };
 function render(data){
  const panel=document.getElementById("atlas-jev-perp");if(!panel)return;
- const title=document.createElement("h2");title.textContent="JEV · OKX Perpetual 4H — Research / Paper";
+ const title=document.createElement("h2");title.textContent="JEV · Venue-specific Perpetual 4H — Research / Paper";
  const note=document.createElement("p");note.className="muted";note.textContent="Closed candles only | "+data.ts_utc+" | "+data.status+" | "+data.assets.length+" / 21 | Historical research: "+(data.oos_baseline?.status||"AWAITING_EVIDENCE")+"; not an executable signal.";
  const table=document.createElement("table"),head=document.createElement("thead"),tr=document.createElement("tr");
  for(const v of ["Symbol","Price","Side","1D","4H","1H","Alignment","Funding %","OI USD","Crowding","Entry","SL","TP1","TP2","RR (TP2)",...(document.getElementById("jev-status")?["Chart / Calc"]:[])]){const th=document.createElement("th");th.textContent=v;tr.append(th)}head.append(tr);table.append(head);
@@ -107,7 +107,7 @@ function render(data){
    }
    if(document.getElementById("jev-status")){
      const td=document.createElement("td"),btn=document.createElement("button");btn.type="button";btn.textContent="Chart / Calc";
-     btn.onclick=()=>{const stillValid=valid&&fresh(a.candle_closed_at,5*3600000);window.atlasJevSelect("OKX:"+a.symbol+"USDT.P",stillValid?a.side:"WAIT",a.entry,a.sl,a.tp2)};
+     btn.onclick=()=>{const stillValid=valid&&fresh(a.candle_closed_at,5*3600000);window.atlasJevSelect((({OKX_SWAP:"OKX",BYBIT_LINEAR:"BYBIT",BINANCE_FAPI:"BINANCE"})[a.source]||"OKX")+":"+a.symbol+"USDT.P",stillValid?a.side:"WAIT",a.entry,a.sl,a.tp2)};
      td.append(btn);row.append(td)
    }
    body.append(row);

@@ -12,7 +12,7 @@ import re
 import urllib.parse
 import urllib.request
 from pathlib import Path
-from atlas_core import validate_snapshot, WATCHLIST, UTC, MS, utc_now
+from atlas_core import validate_snapshot, WATCHLIST, UTC, MS, utc_now, PERP_PROVIDERS, perp_instrument
 
 COLS=("symbol","tf","status","side","price","entry","sl","tp1","tp2","rr","mtf_aligned","fr_pct","oi_usd","crowding","source","candle_closed_at","signal_id","reason")
 
@@ -32,7 +32,7 @@ def extract(state, now):
         def number(k):
             v=a.get(k)
             return v if type(v) in (int,float) and math.isfinite(v) else None
-        row=dict(symbol=symbol,tf="4h",status="UNAVAILABLE",side="WAIT",source="OKX_SWAP",reason="INVALID_OR_STALE_CANDLE")
+        row=dict(symbol=symbol,tf="4h",status="UNAVAILABLE",side="WAIT",source=None,reason="INVALID_OR_STALE_CANDLE")
         outputs.append(row)
         try:
             closed=dt.datetime.fromisoformat(a["candle_closed_at"].replace("Z","+00:00"))
@@ -40,8 +40,8 @@ def extract(state, now):
             if int(closed.timestamp()*1000)!=expected:continue
         except (ValueError,TypeError,KeyError,AttributeError,OverflowError):continue
         p=number("price")
-        if a.get("paper_only") is not True or a.get("source")!="OKX_SWAP" or a.get("instrument")!=symbol+"-USDT-SWAP" or p is None or p<=0:continue
-        row.update(price=p,candle_closed_at=closed.isoformat(),status="WAIT",reason="NO_RESEARCH_SETUP")
+        if a.get("paper_only") is not True or a.get("source") not in PERP_PROVIDERS or a.get("instrument")!=perp_instrument(symbol,a.get("source")) or p is None or p<=0:continue
+        row.update(source=a["source"],price=p,candle_closed_at=closed.isoformat(),status="WAIT",reason="NO_RESEARCH_SETUP")
         if a.get("side")=="WAIT":continue
         side=a.get("side")
         e,sl,t1,t2=(number(k) for k in ("entry","sl","tp1","tp2"))
@@ -53,7 +53,7 @@ def extract(state, now):
         aligned=a.get("mtf_aligned")
         row.update(status="RESEARCH_ONLY",side=side,entry=e,sl=sl,tp1=t1,tp2=t2,rr=rr,mtf_aligned=aligned if type(aligned) is bool else None,fr_pct=number("fr_pct"),oi_usd=number("oi_usd"),crowding=a.get("crowding") if a.get("crowding") in ("NEUTRAL","CROWDED_LONG","CROWDED_SHORT") else "UNKNOWN",signal_id=a["signal_id"],reason="UNVALIDATED_STRATEGY")
     for sym in WATCHLIST:
-        if sym not in symbols:outputs.append(dict(symbol=sym,tf="4h",status="UNAVAILABLE",side="WAIT",source="OKX_SWAP",reason="MISSING_IN_JEV"))
+        if sym not in symbols:outputs.append(dict(symbol=sym,tf="4h",status="UNAVAILABLE",side="WAIT",source=None,reason="MISSING_IN_JEV"))
     return sorted(outputs,key=lambda x:(0 if x["status"]=="RESEARCH_ONLY" and x.get("mtf_aligned") is True else 1 if x["status"]=="RESEARCH_ONLY" else 2 if x["status"]=="WAIT" else 3,x["symbol"]))
 
 def report(rows,state):
@@ -62,7 +62,8 @@ def report(rows,state):
     for x in rows:
         if x["status"]!="RESEARCH_ONLY":continue
         aligned="ALIGNED" if x.get("mtf_aligned") is True else "AGAINST" if x.get("mtf_aligned") is False else "UNKNOWN"
-        lines.append(f'{x["symbol"]} {x["side"]} | {aligned} | Entry {x["entry"]:.8g} SL {x["sl"]:.8g} TP1 {x["tp1"]:.8g} TP2 {x["tp2"]:.8g} | RR(TP2) {x["rr"]:.2f} | {x["candle_closed_at"]}\nhttps://www.tradingview.com/chart/?symbol=OKX%3A{x["symbol"]}USDT.P')
+        venue={"OKX_SWAP":"OKX","BYBIT_LINEAR":"BYBIT","BINANCE_FAPI":"BINANCE"}[x["source"]]
+        lines.append(f'{x["symbol"]} {x["side"]} | {x["source"]} | {aligned} | Entry {x["entry"]:.8g} SL {x["sl"]:.8g} TP1 {x["tp1"]:.8g} TP2 {x["tp2"]:.8g} | RR(TP2) {x["rr"]:.2f} | {x["candle_closed_at"]}\nhttps://www.tradingview.com/chart/?symbol={venue}%3A{x["symbol"]}USDT.P')
     if not counts["RESEARCH_ONLY"]:lines.append("NO TRADE: no valid fresh research candidate; unavailable is not WAIT.")
     return "\n".join(lines),counts
 

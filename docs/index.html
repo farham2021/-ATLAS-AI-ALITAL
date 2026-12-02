@@ -15,13 +15,13 @@ html,body{width:100%;max-width:100%;overflow-x:hidden}main,main>*,section,.card,
 <section id="portfolio" hidden><article class="card"><h2>💼 سبد اختصاصی و سود و زیان</h2><div id="loginState">برای نمایش دارایی‌های شخصی، این صفحه را از دکمه «اپلیکیشن ATLAS» داخل بات تلگرام باز کنید.</div><div id="holdings"></div></article><article class="card"><h2>ثبت مبنای خرید</h2><div class="controls"><input id="basisCoin" placeholder="BTC" maxlength="20"><input id="basisPrice" type="number" min="0" step="any" placeholder="قیمت خرید USD"><input id="basisDate" type="date"><button id="saveBasis">ذخیره</button></div></article><article class="card"><h2>ثبت تراکنش در دفتر مستقل</h2><div class="controls"><select id="tradeSide"><option value="BUY">خرید</option><option value="SELL">فروش</option></select><input id="tradeCoin" placeholder="BTC" maxlength="20"><input id="tradeQty" type="number" min="0" step="any" placeholder="مقدار"><input id="tradePrice" type="number" min="0" step="any" placeholder="قیمت واحد USD"><button id="saveTrade">ثبت تراکنش</button></div><small>ثبت معامله به‌صورت اتمیک موجودی را بروزرسانی می‌کند. مبنای دارایی تاریخی محفوظ می‌ماند.</small><div id="trades"></div></article></section>
 <section id="crypto" hidden><article class="card"><h2>📈 تحلیل رمزارزها</h2><div class="controls"><select id="coin"></select><select id="tf"><option value="1h">۱ ساعت</option><option value="4h">۴ ساعت</option><option value="12h">۱۲ ساعت</option><option value="24h">۲۴ ساعت</option><option value="1w">یک هفته</option><option value="1mo">یک ماه</option></select><button class="primary" id="analyze">تحلیل</button></div><div id="analysis"></div></article><article class="card"><h2>آخرین قیمت‌های ذخیره‌شده</h2><div id="cryptolist"></div></article></section>
 <section id="iran" hidden><article class="card"><h2>🇮🇷 بورس و صندوق‌های ایران</h2><div class="controls"><select id="iranSymbol"></select><button class="primary" id="iranAnalyze">بررسی نماد</button></div><div id="iranAnalysis"></div></article><article class="card"><h2>تابلوی ایران</h2><p id="iran-source" class="muted"></p><input id="iran-search" placeholder="جستجوی نماد یا نام شرکت" aria-label="جستجوی نماد"><div id="iranlist"></div></article><article class="card"><h2>ارز و طلای داخلی (تومان)</h2><div id="iran-fx-list"></div></article><article class="card"><h2>صندوق‌های شناسایی‌شده</h2><div id="iran-fund-list"></div><p class="muted">NAV ابطال در این خروجی واکشی نشده است.</p></article></section>
-<section id="metals" hidden><article class="card"><h2>🥇 طلا، نقره و مس</h2><p class="muted">آخرین قیمت ذخیره‌شده، با زمان ثبت و واحد منبع. قیمت محاسباتی نقره ۹۹۹ نرخ قطعی فروش نیست.</p><div id="metallist"></div><h3>ارزش طلای داخل سکه و حباب بازار</h3><div id="deskParity" aria-live="polite"></div></article><article class="card"><h2>تحلیل چندبازه‌ای فلزات</h2><div class="controls"><select id="metalSymbol"></select><select id="metalTf"><option value="1h">۱ ساعت</option><option value="4h">۴ ساعت</option><option value="12h">۱۲ ساعت</option><option value="24h">۲۴ ساعت</option><option value="1w">هفته</option><option value="1mo">ماه</option></select><button id="metalAnalyze">تحلیل</button></div><div id="metalAnalysis"></div></article></section><section id="radar" hidden><div class="card" style="margin:12px 0"><h2>ATLAS Quant Risk — داده‌های ثبت‌شده</h2><label for="quantRiskSymbol">دارایی مورد بررسی</label><select id="quantRiskSymbol"><option value="BTC">BTC</option><option value="ETH">ETH</option><option value="BNB">BNB</option><option value="XRP">XRP</option><option value="SOL">SOL</option><option value="TRX">TRX</option><option value="DOGE">DOGE</option><option value="ADA">ADA</option><option value="LINK">LINK</option><option value="XLM">XLM</option><option value="SUI">SUI</option><option value="AVAX">AVAX</option><option value="LTC">LTC</option><option value="SHIB">SHIB</option><option value="HBAR">HBAR</option><option value="DOT">DOT</option><option value="BCH">BCH</option><option value="XMR">XMR</option><option value="NEAR">NEAR</option><option value="ONDO">ONDO</option><option value="TAO">TAO</option><option value="ZEC">ZEC</option><option value="TON">TON</option><option value="UNI">UNI</option><option value="AAVE">AAVE</option><option value="ETC">ETC</option><option value="APT">APT</option><option value="ARB">ARB</option><option value="OP">OP</option><option value="FIL">FIL</option><option value="ATOM">ATOM</option><option value="ICP">ICP</option><option value="INJ">INJ</option><option value="POL">POL</option><option value="PEPE">PEPE</option><option value="FET">FET</option><option value="RENDER">RENDER</option><option value="STX">STX</option><option value="TIA">TIA</option><option value="SEI">SEI</option><option value="ALGO">ALGO</option><option value="VET">VET</option><option value="MKR">MKR</option><option value="IMX">IMX</option><option value="GRT">GRT</option><option value="RUNE">RUNE</option><option value="JUP">JUP</option><option value="KAS">KAS</option><option value="CRO">CRO</option><option value="QNT">QNT</option><option value="XDC">XDC</option><option value="XAUUSD">XAUUSD</option><option value="XAGUSD">XAGUSD</option><option value="COPPER">COPPER</option><option value="GOLD18">GOLD18</option><option value="SILVER999_FAIR">SILVER999_FAIR</option><option value="COIN_EMAMI">COIN_EMAMI</option><option value="USD">USD</option><option value="USDT">USDT</option></select><button type="button" id="quantRiskRun">محاسبه ریسک</button><article id="liquidity-feed"><h3>Liquidity / رادار نقدینگی</h3><select aria-label="Timeframe"><option>1h</option><option>4h</option></select><div role="status"></div></article><div id="quantRiskOutput" role="status" style="white-space:normal;overflow-wrap:anywhere">برای مشاهده شاخص‌های مبتنی بر داده، محاسبه ریسک را انتخاب کنید.</div></div><article class="card"><h2>🧠 رادار چندبازاری ریسک — حالت آزمایشی</h2><p class="muted">امتیاز ریسک یک شاخص ابتکاری ۰ تا ۱۰۰ است، نه احتمال موفقیت یا دستور معامله.</p><div class="controls"><select id="radarFilter"><option value="all">همه سطوح</option><option value="high">ریسک بالا</option><option value="moderate">ریسک متوسط</option><option value="low">ریسک پایین</option></select><button id="radarRefresh">بروزرسانی رادار</button></div><div id="radarRows"></div></article><article class="card"><h2>📊 ارزیابی واقعی سیگنال‌های گذشته</h2><div id="auditStats"></div><p id="desk-jev-oos" class="muted"></p><div id="auditRows"></div></article></section><section id="futures" hidden><article class="card"><h2>OKX Perpetual · 1D / 4H / 1H</h2><p class="muted">هم‌سویی پژوهشی، نه سیگنال تأییدشده؛ Funding و OI مشاهدات زمان‌دار OKX هستند؛ ردیف را برای چارت و محاسبه انتخاب کنید.</p><div id="jev-mtf-matrix" style="overflow-x:auto"></div></article><article class="card"><h2>📊 بروکر آزمایشی و فیوچرز — Paper Trading</h2><p class="muted">بدون اتصال به صرافی و بدون اجرای معامله واقعی. سطوح تاریخی هستند؛ قبل از تصمیم باید تازگی قیمت بررسی شود.</p><div id="futuresSignals"></div></article><div class="trade-workspace"><article class="card" id="paper-calculator"><h2>Position &amp; Liquidation Calculator</h2><p class="muted">USDT Linear · Isolated · Paper Only</p><div class="controls"><select id="fSymbol"></select><select id="fSide" aria-label="Direction"><option value="">WAIT / Manual</option><option>LONG</option><option>SHORT</option></select><input id="fEntry" type="number" step="any" placeholder="Entry"><input id="fSl" type="number" step="any" placeholder="Stop Loss"><input id="fTp1" type="number" step="any" placeholder="Take Profit 1"><input id="fTp2" type="number" step="any" placeholder="Take Profit 2"><input id="fEquity" type="number" value="1000" min="1" placeholder="Equity USDT"><input id="fRisk" type="number" value="1" min="0.1" max="1.5" step="0.1" placeholder="Risk %"><select id="fLeverage"><option value="1">1x</option><option value="2">2x</option><option value="3">3x</option></select><label>MMR % <input id="fMmr" type="number" value="0.5" min="0" max="10" step="0.01"></label><label>Fee % / side <input id="fFee" type="number" value="0.05" min="0" max="1" step="0.01"></label><button id="fCalc">محاسبه</button><button id="fPaper" disabled>ثبت معامله آزمایشی</button></div><p id="fSetupStatus" class="muted" aria-live="polite"></p><div id="fResult" aria-live="polite"></div><p class="muted">مقادیر MMR و کارمزد فرضی و قابل تغییرند؛ مارجین واقعی، Funding، Mark Price، لغزش و اندازه قرارداد ممکن است متفاوت باشند. حجم به واحد دارایی است، نه تعداد قرارداد.</p></article><article class="card"><h2>OKX Perpetual · TradingView</h2><div id="paperChart" style="min-height:180px"><p class="muted">برای نمایش نمودار، نماد را از جدول انتخاب کنید.</p></div></article></div><article class="card"><h2>معاملات آزمایشی من</h2><div id="paperOrders"></div></article></section><section id="us" hidden><article class="card"><h2>🇺🇸 بازار آمریکا</h2><p class="muted">شاخص‌های S&P 500، Nasdaq، Dow Jones، VIX، ETFها و سهام منتخب. نمودارها از TradingView دریافت می‌شوند؛ قیمت‌ها توسط ATLAS تأیید نمی‌شوند.</p><div class="controls"><select id="usGroup"><option value="indices">Indices</option><option value="mega_cap">US Stocks</option><option value="etfs">ETFs & Sectors</option><option value="futures">US Futures</option></select><select id="usSymbol"></select><button id="usChartBtn">نمایش چارت</button></div><div id="us-jev-quotes" aria-live="polite"></div><div id="usChart" style="min-height:460px"></div><div class="controls"><button id="usNewsBtn">US market news</button><button id="usChartBtn2">US stock chart</button></div><div id="usNewsFeed"></div></article></section>
+<section id="metals" hidden><article class="card"><h2>🥇 طلا، نقره و مس</h2><p class="muted">آخرین قیمت ذخیره‌شده، با زمان ثبت و واحد منبع. قیمت محاسباتی نقره ۹۹۹ نرخ قطعی فروش نیست.</p><div id="metallist"></div><h3>ارزش طلای داخل سکه و حباب بازار</h3><div id="deskParity" aria-live="polite"></div></article><article class="card"><h2>تحلیل چندبازه‌ای فلزات</h2><div class="controls"><select id="metalSymbol"></select><select id="metalTf"><option value="1h">۱ ساعت</option><option value="4h">۴ ساعت</option><option value="12h">۱۲ ساعت</option><option value="24h">۲۴ ساعت</option><option value="1w">هفته</option><option value="1mo">ماه</option></select><button id="metalAnalyze">تحلیل</button></div><div id="metalAnalysis"></div></article></section><section id="radar" hidden><div class="card" style="margin:12px 0"><h2>ATLAS Quant Risk — داده‌های ثبت‌شده</h2><label for="quantRiskSymbol">دارایی مورد بررسی</label><select id="quantRiskSymbol"><option value="BTC">BTC</option><option value="ETH">ETH</option><option value="BNB">BNB</option><option value="XRP">XRP</option><option value="SOL">SOL</option><option value="TRX">TRX</option><option value="DOGE">DOGE</option><option value="ADA">ADA</option><option value="LINK">LINK</option><option value="XLM">XLM</option><option value="SUI">SUI</option><option value="AVAX">AVAX</option><option value="LTC">LTC</option><option value="SHIB">SHIB</option><option value="HBAR">HBAR</option><option value="DOT">DOT</option><option value="BCH">BCH</option><option value="XMR">XMR</option><option value="NEAR">NEAR</option><option value="ONDO">ONDO</option><option value="TAO">TAO</option><option value="ZEC">ZEC</option><option value="TON">TON</option><option value="UNI">UNI</option><option value="AAVE">AAVE</option><option value="ETC">ETC</option><option value="APT">APT</option><option value="ARB">ARB</option><option value="OP">OP</option><option value="FIL">FIL</option><option value="ATOM">ATOM</option><option value="ICP">ICP</option><option value="INJ">INJ</option><option value="POL">POL</option><option value="PEPE">PEPE</option><option value="FET">FET</option><option value="RENDER">RENDER</option><option value="STX">STX</option><option value="TIA">TIA</option><option value="SEI">SEI</option><option value="ALGO">ALGO</option><option value="VET">VET</option><option value="MKR">MKR</option><option value="IMX">IMX</option><option value="GRT">GRT</option><option value="RUNE">RUNE</option><option value="JUP">JUP</option><option value="KAS">KAS</option><option value="CRO">CRO</option><option value="QNT">QNT</option><option value="XDC">XDC</option><option value="XAUUSD">XAUUSD</option><option value="XAGUSD">XAGUSD</option><option value="COPPER">COPPER</option><option value="GOLD18">GOLD18</option><option value="SILVER999_FAIR">SILVER999_FAIR</option><option value="COIN_EMAMI">COIN_EMAMI</option><option value="USD">USD</option><option value="USDT">USDT</option></select><button type="button" id="quantRiskRun">محاسبه ریسک</button><article id="liquidity-feed"><h3>Liquidity / رادار نقدینگی</h3><select aria-label="Timeframe"><option>1h</option><option>4h</option></select><div role="status"></div></article><div id="quantRiskOutput" role="status" style="white-space:normal;overflow-wrap:anywhere">برای مشاهده شاخص‌های مبتنی بر داده، محاسبه ریسک را انتخاب کنید.</div></div><article class="card"><h2>🧠 رادار چندبازاری ریسک — حالت آزمایشی</h2><p class="muted">امتیاز ریسک یک شاخص ابتکاری ۰ تا ۱۰۰ است، نه احتمال موفقیت یا دستور معامله.</p><div class="controls"><select id="radarFilter"><option value="all">همه سطوح</option><option value="high">ریسک بالا</option><option value="moderate">ریسک متوسط</option><option value="low">ریسک پایین</option></select><button id="radarRefresh">بروزرسانی رادار</button></div><div id="radarRows"></div></article><article class="card"><h2>📊 ارزیابی واقعی سیگنال‌های گذشته</h2><div id="auditStats"></div><p id="desk-jev-oos" class="muted"></p><div id="auditRows"></div></article></section><section id="futures" hidden><article class="card"><h2>Perpetual · 1D / 4H / 1H</h2><p class="muted">هم‌سویی پژوهشی، نه سیگنال تأییدشده؛ Funding و OI مربوط به همان صرافی ثبت‌شده هستند؛ ردیف را برای چارت و محاسبه انتخاب کنید.</p><div id="jev-mtf-matrix" style="overflow-x:auto"></div></article><article class="card"><h2>📊 بروکر آزمایشی و فیوچرز — Paper Trading</h2><p class="muted">بدون اتصال به صرافی و بدون اجرای معامله واقعی. سطوح تاریخی هستند؛ قبل از تصمیم باید تازگی قیمت بررسی شود.</p><div id="futuresSignals"></div></article><div class="trade-workspace"><article class="card" id="paper-calculator"><h2>Position &amp; Liquidation Calculator</h2><p class="muted">USDT Linear · Isolated · Paper Only</p><div class="controls"><select id="fSymbol"></select><select id="fSide" aria-label="Direction"><option value="">WAIT / Manual</option><option>LONG</option><option>SHORT</option></select><input id="fEntry" type="number" step="any" placeholder="Entry"><input id="fSl" type="number" step="any" placeholder="Stop Loss"><input id="fTp1" type="number" step="any" placeholder="Take Profit 1"><input id="fTp2" type="number" step="any" placeholder="Take Profit 2"><input id="fEquity" type="number" value="1000" min="1" placeholder="Equity USDT"><input id="fRisk" type="number" value="1" min="0.1" max="1.5" step="0.1" placeholder="Risk %"><select id="fLeverage"><option value="1">1x</option><option value="2">2x</option><option value="3">3x</option></select><label>MMR % <input id="fMmr" type="number" value="0.5" min="0" max="10" step="0.01"></label><label>Fee % / side <input id="fFee" type="number" value="0.05" min="0" max="1" step="0.01"></label><button id="fCalc">محاسبه</button><button id="fPaper" disabled>ثبت معامله آزمایشی</button></div><p id="fSetupStatus" class="muted" aria-live="polite"></p><div id="fResult" aria-live="polite"></div><p class="muted">مقادیر MMR و کارمزد فرضی و قابل تغییرند؛ مارجین واقعی، Funding، Mark Price، لغزش و اندازه قرارداد ممکن است متفاوت باشند. حجم به واحد دارایی است، نه تعداد قرارداد.</p></article><article class="card"><h2>Perpetual · TradingView</h2><div id="paperChart" style="min-height:180px"><p class="muted">برای نمایش نمودار، نماد را از جدول انتخاب کنید.</p></div></article></div><article class="card"><h2>معاملات آزمایشی من</h2><div id="paperOrders"></div></article></section><section id="us" hidden><article class="card"><h2>🇺🇸 بازار آمریکا</h2><p class="muted">شاخص‌های S&P 500، Nasdaq، Dow Jones، VIX، ETFها و سهام منتخب. نمودارها از TradingView دریافت می‌شوند؛ قیمت‌ها توسط ATLAS تأیید نمی‌شوند.</p><div class="controls"><select id="usGroup"><option value="indices">Indices</option><option value="mega_cap">US Stocks</option><option value="etfs">ETFs & Sectors</option><option value="futures">US Futures</option></select><select id="usSymbol"></select><button id="usChartBtn">نمایش چارت</button></div><div id="us-jev-quotes" aria-live="polite"></div><div id="usChart" style="min-height:460px"></div><div class="controls"><button id="usNewsBtn">US market news</button><button id="usChartBtn2">US stock chart</button></div><div id="usNewsFeed"></div></article></section>
 <section id="news" hidden><article class="card"><h2>📰 اخبار مرتبط با بازار کریپتو</h2><p class="muted">تیترهای منبع‌دار، مرتبط با ارز انتخابی. تأثیر واقعی خبر بر قیمت تأیید نشده است.</p><div class="controls"><select id="newsSymbol"><option value="">کل بازار / All crypto</option></select><button id="newsLoad">بروزرسانی اخبار</button></div><div id="newsRows"></div><div id="news-panel"><h2>Kalshi · Macro events</h2></div><div id="tvNewsFeed"></div></article></section>
 <section id="charts" hidden><article class="card"><h2>📉 نمودارهای بازار بر اساس نماد</h2><div class="controls"><select id="chartSymbol"></select><select id="chartTf"><option value="60">1H</option><option value="240">4H</option><option value="D">1D</option><option value="W">1W</option></select><button id="chartShow">نمایش TradingView</button></div><div id="tvChart" style="min-height:460px"></div><div class="controls" id="externalCharts"></div><p class="muted">TradingView در همین صفحه باز می‌شود. Crypto Bubbles در وب‌سایت اصلی باز می‌شود. TradingSignals بدون نشانی رسمی تأییدشده، به جستجوی مرتبط هدایت می‌شود؛ از اتصال غیرمعتبر استفاده نشده است.</p></article></section><section id="alerts" hidden><article class="card"><h2>🔔 هشدارهای صعود و ریزش</h2><p class="muted">هشدارهای ثبت‌شده در موتور ATLAS؛ وضعیت SENT به‌تنهایی تحویل به کاربر را اثبات نمی‌کند.</p><div id="allalerts"></div><article class="card"><h2>تنظیم هشدار شخصی</h2><div class="controls"><input id="alertCoin" placeholder="BTC"><input id="risePct" type="number" step="any" min="0" max="100" placeholder="رشد ٪"><input id="fallPct" type="number" step="any" min="0" max="100" placeholder="ریزش ٪"><button id="saveAlert">ذخیره هشدار</button></div><small>ذخیره تنظیم فعال است؛ موتور ارسال خودکار بر اساس تغییر قیمت یک‌ساعته تنظیم شده است؛ زمان‌بندی GitHub Actions ممکن است تأخیر داشته باشد.</small></article><p>برای تنظیم آستانه شخصی در تلگرام: <code>/watch BTC fall 5</code> یا <code>/watch BTC rise 5</code></p><small>هشدارهای شخصی با بررسی دوره‌ای و محدودیت تکرار ارسال می‌شوند؛ تحویل نهایی به تلگرام وابسته است.</small></article></section>
 <section id="reports" hidden><article class="card"><h2>🗓 گزارش‌های زمان‌بندی‌شده</h2><div id="allcycles"></div><h2>جزئیات آخرین گزارش</h2><div class="controls"><select id="reportCycle"><option value="HOURLY">HOURLY</option><option value="DEEP4H">DEEP4H</option><option value="DAILY16">DAILY16</option><option value="NIGHTLY23">NIGHTLY23</option></select><button id="reportLoad">نمایش گزارش</button></div><div id="reportDetails"></div><h2>آخرین تحلیل DEEP4H</h2><div id="deepreports"></div><p class="muted">زمان آخرین اجرای ثبت‌شده نمایش داده می‌شود. برای مشاهده جزئیات موجود، چرخه را از فهرست بالا انتخاب کنید.</p></article></section>
 <section id="opportunities" hidden><article class="card"><h2>🎯 فرصت‌های ورود و خروج</h2><div id="signals"></div></article></section>
 
-<footer role="note">ATLAS AI · Research / Paper Only · Not Financial Advice. داده‌ها از آخرین رکوردهای ذخیره‌شده خوانده می‌شوند و الزاماً قیمت لحظه‌ای نیستند. در حالت فارسی زمان به وقت تهران و تاریخ شمسی است؛ در حالت انگلیسی زمان UTC و تاریخ میلادی است. هیچ سفارش واقعی ارسال نمی‌شود. نتایج تاریخی تضمین‌کننده بازده آینده نیستند؛ فاصله Snapshotها ممکن است نامنظم باشد و امتیاز ریسک توصیه معامله نیست.</footer></main><script src="../assets/atlas-ui.js?v=jev32"></script><script>
+<footer role="note">ATLAS AI · Research / Paper Only · Not Financial Advice. داده‌ها از آخرین رکوردهای ذخیره‌شده خوانده می‌شوند و الزاماً قیمت لحظه‌ای نیستند. در حالت فارسی زمان به وقت تهران و تاریخ شمسی است؛ در حالت انگلیسی زمان UTC و تاریخ میلادی است. هیچ سفارش واقعی ارسال نمی‌شود. نتایج تاریخی تضمین‌کننده بازده آینده نیستند؛ فاصله Snapshotها ممکن است نامنظم باشد و امتیاز ریسک توصیه معامله نیست.</footer></main><script src="../assets/atlas-ui.js?v=jev33"></script><script>
 const BASE='https://onnyytvtfcvlzkagijzz.supabase.co/functions/v1/atlas-web',tabs=[['home','🏠 خانه'],['operations','🩺 وضعیت سامانه'],['laboratory','🧪 آزمایشگاه'],['portfolio','💼 دارایی‌ها'],['crypto','📈 کریپتو'],['iran','🇮🇷 بورس ایران'],['metals','🥇 فلزات'],['radar','🧠 رادار ریسک'],['futures','📊 بروکر و فیوچرز'],['us','🇺🇸 بازار آمریکا'],['news','📰 اخبار کریپتو'],['charts','📉 چارت‌ها'],['alerts','🔔 هشدارها'],['reports','🗓 گزارش‌ها'],['opportunities','🎯 فرصت‌ها']];
 const $=id=>document.getElementById(id),state={};const fmt=x=>{if(!x)return currentLang==='en'?'Unavailable':'ناموجود';const d=new Date(x);if(Number.isNaN(d.getTime()))return currentLang==='en'?'Invalid date':'تاریخ نامعتبر';return currentLang==='en'?new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(d)+' UTC':new Intl.DateTimeFormat('fa-IR-u-ca-persian',{timeZone:'Asia/Tehran',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(d)+' تهران'};const num=x=>Number.isFinite(Number(x))&&x!==null?Number(x).toLocaleString('en-US',{maximumFractionDigits:7}):'—';
 function node(tag,txt,cls){const n=document.createElement(tag);n.textContent=txt;if(cls)n.className=cls;return n}
@@ -38,7 +38,7 @@ $('nav').before(atlasPrimary);$('nav').dataset.atlasGrouped='true';
 tabs.forEach(([id,label])=>{const b=node('button',label);b.dataset.tab=id;b.onclick=()=>switchTab(id);$('nav').append(b)});switchTab('futures');
 const coins=['BTC','ETH','SOL','BNB','XRP','DOGE','ADA','TRX','LINK','SUI','AVAX','LTC','DOT','TON','NEAR','TAO','ONDO','ZEC','XMR'];coins.forEach(c=>{const o=node('option',c);o.value=c;$('coin').append(o)});
 function analysis(){const sym=$('coin').value,tf=$('tf').value,r=(state.mtf||[]).find(x=>x.symbol===sym),p=(state.crypto||[]).find(x=>x.symbol===sym);const key={'1h':'1h','4h':'4h','24h':'1d'}[tf],field={'1h':'h1','4h':'h4','24h':'d1','1w':'w1'}[tf],obs=r?.timeframes?.[key],trend=field?r?.[field]||'داده موجود نیست':'داده مستقیم این بازه هنوز موجود نیست';$('analysis').replaceChildren(node('div','قیمت اسپات ذخیره‌شده: '+num(p?.price)),node('div','روند '+tf+': '+trend+(field&&r&&r[field]?' | '+r.source+' perpetual / EMA200':'')),node('div','هم‌سویی 1D/4H: '+(r?.mtf_aligned===true?'ALIGNED':r?.mtf_aligned===false?'AGAINST':'—')),node('small','زمان کندل: '+fmt(obs?.closed_at||(tf==='4h'?r?.timestamp:null))+' | زمان قیمت اسپات: '+fmt(p?.captured_at)))}
-async function renderMtfMatrix(){const host=$('jev-mtf-matrix');try{const s=await window.atlasJevState(),table=document.createElement('table');table.style.cssText='width:100%;border-collapse:collapse;white-space:nowrap;font-size:12px';const tr=document.createElement('tr');for(const h of ['Symbol','Price','1D','4H','1H','Side','Alignment','RSI','Funding %','OI USD','Crowding','Entry','SL','TP1','TP2','Chart / Calc']){const th=node('th',h);th.style.padding='9px';tr.append(th)}const head=document.createElement('thead');head.append(tr);table.append(head);const body=document.createElement('tbody');for(const a of s.assets||[]){const row=document.createElement('tr');row.dataset.symbol=a.symbol;row.tabIndex=0;row.setAttribute('aria-label',a.symbol+' chart and paper calculation');const valid=researchGeometry(a);const select=async()=>{if(activeDeskTab!=='futures')switchTab('futures');await window.atlasSelectPaperResearch(a.symbol);$('paper-calculator').scrollIntoView({block:'nearest',behavior:'smooth'})};row.onclick=select;row.onkeydown=e=>{if(e.target===row&&(e.key==='Enter'||e.key===' ')){e.preventDefault();select()}};const values=[a.symbol,num(a.price),a.d1_trend||'UNKNOWN',a.h4_trend||'UNKNOWN',a.h1_trend||'UNKNOWN',valid?a.side:'WAIT',valid&&a.mtf_aligned===true?'ALIGNED':valid&&a.mtf_aligned===false?'AGAINST':'—',num(a.rsi),num(a.fr_pct),num(a.oi_usd),a.crowding||'UNKNOWN',valid?num(a.entry):'—',valid?num(a.sl):'—',valid?num(a.tp1):'—',valid?num(a.tp2):'—'];for(const [idx,value] of values.entries()){const td=node('td',value);td.style.cssText='padding:9px;border-bottom:1px solid #29415a';if(['BULLISH','ALIGNED','LONG'].includes(value))td.style.color='#66d5a5';if(['BEARISH','SHORT'].includes(value))td.style.color='#ff8995';if(value==='AGAINST'||value==='CROWDED_LONG'||value==='CROWDED_SHORT')td.style.color='#f5ca79';if(idx===8&&(a.crowding==='CROWDED_LONG'||a.crowding==='CROWDED_SHORT'))td.style.color='#f5ca79';row.append(td)}const td=document.createElement('td'),button=node('button','Chart + Calc');button.type='button';button.onclick=e=>{e.stopPropagation();select()};td.append(button);row.append(td);body.append(row)}table.append(body);host.replaceChildren(table,node('small','Snapshot: '+fmt(s.ts_utc)+' | OKX only; crowding threshold ±0.03% per settlement, heuristic.'));if(!body.children.length)host.replaceChildren(node('p','داده پرپچوال معتبر موجود نیست','muted'))}catch(e){host.replaceChildren(node('p','JEV MTF unavailable','warn'))}}
+async function renderMtfMatrix(){const host=$('jev-mtf-matrix');try{const s=await window.atlasJevState(),table=document.createElement('table');table.style.cssText='width:100%;border-collapse:collapse;white-space:nowrap;font-size:12px';const tr=document.createElement('tr');for(const h of ['Symbol','Price','1D','4H','1H','Side','Alignment','RSI','Funding %','OI USD','Crowding','Entry','SL','TP1','TP2','Chart / Calc']){const th=node('th',h);th.style.padding='9px';tr.append(th)}const head=document.createElement('thead');head.append(tr);table.append(head);const body=document.createElement('tbody');for(const a of s.assets||[]){const row=document.createElement('tr');row.dataset.symbol=a.symbol;row.tabIndex=0;row.setAttribute('aria-label',a.symbol+' chart and paper calculation');const valid=researchGeometry(a);const select=async()=>{if(activeDeskTab!=='futures')switchTab('futures');await window.atlasSelectPaperResearch(a.symbol);$('paper-calculator').scrollIntoView({block:'nearest',behavior:'smooth'})};row.onclick=select;row.onkeydown=e=>{if(e.target===row&&(e.key==='Enter'||e.key===' ')){e.preventDefault();select()}};const values=[a.symbol+' · '+a.source,num(a.price),a.d1_trend||'UNKNOWN',a.h4_trend||'UNKNOWN',a.h1_trend||'UNKNOWN',valid?a.side:'WAIT',valid&&a.mtf_aligned===true?'ALIGNED':valid&&a.mtf_aligned===false?'AGAINST':'—',num(a.rsi),num(a.fr_pct),num(a.oi_usd),a.crowding||'UNKNOWN',valid?num(a.entry):'—',valid?num(a.sl):'—',valid?num(a.tp1):'—',valid?num(a.tp2):'—'];for(const [idx,value] of values.entries()){const td=node('td',value);td.style.cssText='padding:9px;border-bottom:1px solid #29415a';if(['BULLISH','ALIGNED','LONG'].includes(value))td.style.color='#66d5a5';if(['BEARISH','SHORT'].includes(value))td.style.color='#ff8995';if(value==='AGAINST'||value==='CROWDED_LONG'||value==='CROWDED_SHORT')td.style.color='#f5ca79';if(idx===8&&(a.crowding==='CROWDED_LONG'||a.crowding==='CROWDED_SHORT'))td.style.color='#f5ca79';row.append(td)}const td=document.createElement('td'),button=node('button','Chart + Calc');button.type='button';button.onclick=e=>{e.stopPropagation();select()};td.append(button);row.append(td);body.append(row)}table.append(body);host.replaceChildren(table,node('small','Snapshot: '+fmt(s.ts_utc)+' | Venue-specific; crowding threshold ±0.03% per settlement, heuristic.'));if(!body.children.length)host.replaceChildren(node('p','داده پرپچوال معتبر موجود نیست','muted'));if(s.spot_fallback?.length){host.append(node('h3','CoinGecko · Spot only — no perpetual setup'));for(const x of s.spot_fallback)host.append(node('div',x.symbol+' · USD '+num(x.price_usd)+' | '+fmt(x.price_at)+' | WAIT','muted'))}}catch(e){host.replaceChildren(node('p','JEV MTF unavailable','warn'))}}
 let metalAnalysisRequest=0;
 let parityRequest=0;
 async function loadDeskParity(){
@@ -107,7 +107,7 @@ const originalSwitchTab=switchTab;
 switchTab=function(id){originalSwitchTab(id);if(id==='metals'){initMetalSymbols();metalAnalysis()}if(id==='portfolio'&&initData)privateLoad()};
 
 function iranAnalysis(){const sym=$('iranSymbol').value,r=(state.iran||[]).find(x=>x.symbol===sym);if(!r){$('iranAnalysis').textContent='داده معتبر نماد در دسترس نیست';return}$('iranAnalysis').replaceChildren(node('div',r.symbol+' · '+r.name+' | '+num(r.price_toman)+' تومان'),node('div','تغییر روزانه: '+num(r.pct)+'٪ | حجم: '+num(r.volume)),node('small','منبع: '+r.source+' | زمان دریافت (نه زمان معامله): '+fmt(r.captured_at)))}
-function renderIran(){const q=$('iran-search').value.trim().replace(/ي/g,'ی').replace(/ك/g,'ک');const rows=(state.iran||[]).filter(x=>!q||(x.symbol+' '+x.name).replace(/ي/g,'ی').replace(/ك/g,'ک').includes(q));renderRows('iranlist',rows,x=>[x.symbol+' · '+x.name,num(x.price_toman)+' تومان | '+num(x.pct)+'٪']);$('iran-source').textContent=(state.iran_source||'منبع ناموجود')+' | '+rows.length+' / '+(state.iran||[]).length+' | قیمت تابلو، زمان دریافت با زمان معامله متفاوت است';renderRows('iran-fx-list',state.iran_fx||[],x=>[x.symbol,num(x.price_toman)+' تومان | '+fmt(x.captured_at)]);renderRows('iran-fund-list',state.iran_funds||[],x=>[x.symbol+' · '+x.name,num(x.price_toman)+' تومان | NAV ناموجود']);$('iran-search').disabled=!(state.iran||[]).length;$('iranAnalyze').disabled=!(state.iran||[]).length;$('iranSymbol').disabled=!(state.iran||[]).length;if(!(state.iran||[]).length)$('iran-source').textContent=currentLang==='en'?'Iran market feed unavailable; not disabled.':'فید بازار ایران فعلاً در دسترس نیست؛ بخش غیرفعال نشده است.';}
+function renderIran(){const q=$('iran-search').value.trim().replace(/ي/g,'ی').replace(/ك/g,'ک');const rows=(state.iran||[]).filter(x=>!q||(x.symbol+' '+x.name).replace(/ي/g,'ی').replace(/ك/g,'ک').includes(q));renderRows('iranlist',rows,x=>[x.symbol+' · '+x.name,num(x.price_toman)+' تومان | '+num(x.pct)+'٪']);$('iran-source').textContent=(state.iran_source||'منبع ناموجود')+' | '+rows.length+' / '+(state.iran||[]).length+' | قیمت تابلو، زمان دریافت با زمان معامله متفاوت است';renderRows('iran-fx-list',state.iran_fx||[],x=>[x.symbol+(x.derived?' · محاسباتی':''),num(x.price_toman)+' تومان | '+(x.source||'—')+' | '+fmt(x.captured_at)]);renderRows('iran-fund-list',state.iran_funds||[],x=>[x.symbol+' · '+x.name,num(x.price_toman)+' تومان | NAV ناموجود']);$('iran-search').disabled=!(state.iran||[]).length;$('iranAnalyze').disabled=!(state.iran||[]).length;$('iranSymbol').disabled=!(state.iran||[]).length;if(!(state.iran||[]).length)$('iran-source').textContent=currentLang==='en'?'Iran market feed unavailable; not disabled.':'فید بازار ایران فعلاً در دسترس نیست؛ بخش غیرفعال نشده است.';}
 $('iran-search').oninput=renderIran;
 $('analyze').onclick=analysis;$('iranAnalyze').onclick=iranAnalysis;$('refresh').onclick=load;
 
@@ -322,7 +322,520 @@ let futuresSignals=[],futuresResearch=[];
 function clearPaperLevels(){for(const id of ['fEntry','fSl','fTp1','fTp2','fSide'])$(id).value='';$('fResult').textContent='';$('fPaper').disabled=true;}
 function researchGeometry(x){const values=[x.entry,x.sl,x.tp1,x.tp2];if(!values.every(v=>typeof v==='number'&&Number.isFinite(v)&&v>0))return false;const {entry,sl,tp1,tp2,side}=x;const age=Date.now()-Date.parse(x.candle_closed_at||x.updated_at||x.asof||'');return Number.isFinite(age)&&age>=-300000&&age<=5*3600000&&(side==='LONG'?sl<entry&&entry<tp1&&tp1<tp2:side==='SHORT'?tp2<tp1&&tp1<entry&&entry<sl:false)&&Math.abs(tp2-entry)/Math.abs(entry-sl)>=2;}
 function selectPaperResearch(symbol){clearPaperLevels();const x=futuresResearch.find(r=>r.symbol===symbol);if(!x||!researchGeometry(x)){$('fSetupStatus').textContent=currentLang==='en'?'WAIT: no fresh research setup; levels cleared.':'WAIT — ستاپ پژوهشی تازه و معتبر موجود نیست؛ سطوح پاک شدند.';return false}for(const [id,val] of Object.entries({fSide:x.side,fEntry:x.entry,fSl:x.sl,fTp1:x.tp1,fTp2:x.tp2}))$(id).value=val;$('fSetupStatus').textContent='RESEARCH_ONLY · '+x.source+' · '+fmt(x.candle_closed_at||x.updated_at)+' | '+(currentLang==='en'?'Not a confirmed signal':'ستاپ پژوهشی، نه سیگنال تأییدشده');paperCalc();return true;}
-function openPaperChart(symbol){if(!/^[A-Z0-9]{2,20}$/.test(symbol))return;tvWidget('paperChart','OKX:'+symbol+'USDT.P','240');}
+function openPaperChart(symbol){if(!/^[A-Z0-9]{2,20}$/.test(symbol))return;const a=futuresResearch.find(x=>x.symbol===symbol);const venue=({OKX_SWAP:'OKX',BYBIT_LINEAR:'BYBIT',BINANCE_FAPI:'BINANCE'})[a?.source];if(venue)tvWidget('paperChart',venue+':'+symbol+'USDT.P','240');else $('paperChart').replaceChildren(node('p','Venue unavailable','muted'));}
+window.atlasSelectPaperResearch=async symbol=>{await loadFutures();if([...$('fSymbol').options].some(o=>o.value===symbol)){$('fSymbol').value=symbol;const valid=selectPaperResearch(symbol);openPaperChart(symbol);return valid}return false};
+let futuresPending=null;
+function loadFutures(){if(!futuresPending)futuresPending=loadFuturesData().finally(()=>{futuresPending=null});return futuresPending;}
+async function loadFuturesData(){
+ try{
+  const r=await window.atlasDeskPublic('/api/futures',{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);
+  const d=await r.json();
+  const raw=Array.isArray(d.signals)?d.signals:[];
+  const snapshot=await window.atlasJevState();futuresResearch=Array.isArray(snapshot.assets)?snapshot.assets:[];
+  const finite=n=>n!==null&&n!==undefined&&n!==''&&Number.isFinite(Number(n));
+  const validated=raw.map(x=>{
+   const side=String(x.side||'').toUpperCase(),entry=Number(x.entry),sl=Number(x.sl),tp1=Number(x.tp1);
+   const tp2=finite(x.tp2)?Number(x.tp2):null;
+   const directionOK=side==='LONG'?(sl<entry&&tp1>entry&&(tp2===null||tp2>tp1)):(side==='SHORT'&&(sl>entry&&tp1<entry&&(tp2===null||tp2<tp1)));
+   const valid=[x.entry,x.sl,x.tp1].every(finite)&&entry>0&&sl>0&&tp1>0&&directionOK;
+   const age=Date.now()-Date.parse(x.updated_at||'');
+   const fresh=Number.isFinite(age)&&age>=-300000&&age<=6*3600000;
+   const rr=valid?Math.abs(tp1-entry)/Math.abs(entry-sl):0;
+   const confidence=finite(x.confidence)?Number(x.confidence):null;
+   const stateName=String(x.state||x.lifecycle_state||x.status||'').toUpperCase();
+   const confirmed=['CONFIRMED','VALIDATED','EXECUTABLE','READY'].includes(stateName);
+   const eligible=valid&&fresh&&rr>=2&&confidence!==null&&confidence>=55&&confirmed;
+   return {...x,_valid:valid,_fresh:fresh,_rr:rr,_eligible:eligible,_confidence:confidence};
+  });
+  futuresSignals=validated.filter(x=>x._eligible).sort((a,b)=>b._confidence-a._confidence||b._rr-a._rr);
+  const panel=$('futuresSignals');panel.replaceChildren();
+  const heading=node('p',(currentLang==='en'?'Validated paper candidates: ':'فرصت‌های واجد شرایط آزمایشی: ')+futuresSignals.length+' / '+raw.length+' | '+(currentLang==='en'?'Entry requires confirmation; no live orders.':'ورود نیازمند تأیید مستقل است؛ هیچ سفارش واقعی اجرا نمی‌شود.'));
+  panel.append(heading);
+  if(!futuresSignals.length)panel.append(node('p',currentLang==='en'?'No fresh explicitly confirmed setup with valid geometry meets the safety filters. WAIT.':'هیچ ستاپ تازه و صریحاً تأییدشده‌ای با سطوح معتبر از فیلتر عبور نکرده است. WAIT.','warn'));
+  for(const x of futuresSignals.slice(0,5)){
+   const card=node('div','', 'card');card.style.cssText='margin:10px 0;padding:12px';
+   const entry=Number(x.entry),sl=Number(x.sl),stopPct=100*Math.abs(entry-sl)/entry;
+   const leverage=Math.min(3,Math.max(1,Math.floor(4/Math.max(stopPct,0.01))));
+   const title=node('strong',x.symbol+' · '+x.side+' · '+(x._confidence===null?'—':x._confidence+'/100')+' · '+leverage+'× MAX (paper)');
+   const details=node('div','Entry '+num(entry)+' | SL '+num(sl)+' | TP1 '+num(x.tp1)+' | TP2 '+(x.tp2===null?'—':num(x.tp2))+' | R:R '+x._rr.toFixed(2)+' | '+fmt(x.updated_at));
+   const caution=node('small',currentLang==='en'?'Research candidate, not a verified forecast; leverage is a cap, not a recommendation.':'نامزد پژوهشی، نه پیش‌بینی تأییدشده؛ اهرم سقف آزمایشی است نه توصیه.');
+   const a=document.createElement('a');a.href='https://www.tradingview.com/chart/?symbol='+encodeURIComponent('BINANCE:'+String(x.symbol).replace(/USDT$/,'')+'USDT');a.target='_blank';a.rel='noopener noreferrer';a.textContent='TradingView';a.style.cssText='display:inline-block;margin:8px;color:#8dd8ff';
+   card.append(title,details,caution,a);panel.append(card);
+  }
+  const sel=$('fSymbol');
+  const previous=sel.value;
+  const symbols=[...new Set([...futuresResearch,...futuresSignals,...validated].map(x=>x.symbol).filter(s=>typeof s==='string'&&/^[A-Z0-9]{2,20}$/.test(s)))];
+  sel.replaceChildren(...symbols.map(sym=>{const o=node('option',sym);o.value=sym;return o}));
+  if(!symbols.length){const o=node('option',currentLang==='en'?'No instruments available':'نمادی دریافت نشد');o.value='';sel.append(o)}
+  sel.disabled=!symbols.length;
+  if(symbols.includes(previous))sel.value=previous;
+  sel.onchange=()=>{selectPaperResearch(sel.value);openPaperChart(sel.value)};
+  selectPaperResearch(sel.value);translateUI();
+ }catch(e){futuresResearch=[];clearPaperLevels();$('fSymbol').replaceChildren();$('fSymbol').disabled=true;$('fSetupStatus').textContent='JEV data unavailable';$('futuresSignals').replaceChildren(node('div',String(e.message),'warn'))}
+}
+function paperData(){return {action:'paper_order',symbol:$('fSymbol').value,side:$('fSide').value,
+ entry:Number($('fEntry').value),sl:Number($('fSl').value),tp1:Number($('fTp1').value),
+ tp2:$('fTp2').value?Number($('fTp2').value):null,equity_usdt:Number($('fEquity').value),
+ risk_pct:Number($('fRisk').value),leverage:Number($('fLeverage').value)}}
+function modelPaperRisk(x,mmrPct,feePct){
+ const fail=reason=>({valid:false,canSave:false,reason});
+ if(![x.entry,x.sl,x.tp1,x.equity_usdt,x.risk_pct].every(n=>Number.isFinite(n)&&n>0)||x.risk_pct<.1||x.risk_pct>1.5||![1,2,3].includes(x.leverage)||!['LONG','SHORT'].includes(x.side)||!Number.isFinite(mmrPct)||mmrPct<0||mmrPct>10||!Number.isFinite(feePct)||feePct<0||feePct>1)return fail('INVALID_INPUT');
+ const long=x.side==='LONG';
+ if(!(long?x.sl<x.entry&&x.entry<x.tp1&&(x.tp2===null||Number.isFinite(x.tp2)&&x.tp2>x.tp1):x.sl>x.entry&&x.entry>x.tp1&&(x.tp2===null||Number.isFinite(x.tp2)&&x.tp2>0&&x.tp2<x.tp1)))return fail('INVALID_DIRECTION_OR_TARGET');
+ const distance=Math.abs(x.entry-x.sl),stopRisk=x.equity_usdt*x.risk_pct/100,qty=stopRisk/distance,notional=qty*x.entry,margin=notional/x.leverage,fee=feePct/100,k=mmrPct/100+fee,openFee=notional*fee,stopFees=qty*(x.entry+x.sl)*fee;
+ const estimate=lev=>x.entry*(long?1-1/lev:1+1/lev)/(long?1-k:1+k);
+ const liq=estimate(x.leverage),gap=long?x.sl-liq:liq-x.sl,buffer=x.entry*.005;
+ const before=gap<=0,near=!before&&gap<buffer;
+ const candidates=[1,2,3].filter(l=>{const p=estimate(l);return (long?x.sl-p:p-x.sl)>=buffer&&notional/l+openFee<=x.equity_usdt});
+ const rr1=Math.abs(x.tp1-x.entry)/distance,rr2=x.tp2===null?null:Math.abs(x.tp2-x.entry)/distance;
+ const insufficient=margin+openFee>x.equity_usdt;
+ const costOverCap=stopRisk+stopFees>x.equity_usdt*.015+1e-8;
+ if(![qty,notional,margin,liq,gap,stopFees,rr1].every(Number.isFinite)||rr2!==null&&!Number.isFinite(rr2))return fail('NONFINITE_RESULT');
+ const issues=[...(before?['LIQUIDATION BEFORE SL — REDUCE LEVERAGE']:near?['LIQUIDATION BUFFER TOO SMALL']:[]),...(insufficient?['INSUFFICIENT MARGIN']:[]),...(costOverCap?['ESTIMATED STOP LOSS INCLUDING FEES EXCEEDS 1.5%']:[]),...((rr2??rr1)<2?['RR < 2']:[])];
+ return {valid:true,canSave:issues.length===0,issues,qty,notional,margin,stopRisk,stopFees,lossWithFees:stopRisk+stopFees,openFee,liq,gap,buffer,maxModelLeverage:candidates.length?Math.max(...candidates):null,rr1,rr2};
+}
+function paperCalc(){
+ const x=paperData(),r=modelPaperRisk(x,$('fMmr').value===''?NaN:Number($('fMmr').value),$('fFee').value===''?NaN:Number($('fFee').value)),out=$('fResult');
+ const validSymbol=/^[A-Z0-9]{2,20}$/.test(x.symbol);
+ $('fPaper').disabled=!r.canSave||!validSymbol;
+ if(!r.valid){out.replaceChildren(node('div',r.reason+' — '+(currentLang==='en'?'Enter valid risk, entry, direction and SL/TP.':'مقادیر معتبر جهت، ورود، ریسک و حد سود/ضرر را وارد کنید.'),'risk-warning'));return null}
+ const grid=node('div','','risk-metrics'),money=v=>v.toLocaleString('en-US',{maximumFractionDigits:2}),price=v=>v===0?'0':Number(v.toPrecision(10)).toString();
+ const items=[['Position (USDT)',money(r.notional)],['Quantity (coin)',price(r.qty)],['Required margin (USDT)',money(r.margin)],['Gross planned stop risk',money(r.stopRisk)],['Est. stop fees',money(r.stopFees)],['Est. loss incl. fees',money(r.lossWithFees)],['Est. isolated liquidation',r.liq===0?'0 (model boundary)':price(r.liq)],['SL–liquidation gap',price(r.gap)],['RR TP1 / TP2',num(r.rr1)+' / '+num(r.rr2)],['Model leverage cap',r.maxModelLeverage===null?'NONE':r.maxModelLeverage+'x']];
+ for(const [label,value] of items){const box=node('div','');box.append(node('small',label),node('strong',value));grid.append(box)}
+ out.replaceChildren(grid,node('p',r.issues.length?r.issues.join(' | '):'MODEL CHECK PASS — not a guarantee of stop execution',r.issues.length?'risk-warning':'risk-note'),node('small','Gross sizing excludes funding and slippage. Stop fees estimated; fee-inclusive loss may exceed chosen gross risk. Buffer: 0.5% of entry. Isolated USDT model only; actual tier/fees/mark price may differ.'));
+ return r.canSave&&validSymbol?x:null;
+}
+$('fCalc').onclick=paperCalc;
+for(const id of ['fSide','fEntry','fSl','fTp1','fTp2','fEquity','fRisk','fLeverage','fMmr','fFee'])$(id).addEventListener('input',()=>{if(['fSide','fEntry','fSl','fTp1','fTp2'].includes(id))$('fSetupStatus').textContent='MANUAL EDIT — Paper scenario, not the original JEV levels';paperCalc()});
+$('fPaper').onclick=async()=>{const x=paperCalc();if(!x)return;if(Math.abs((x.tp2??x.tp1)-x.entry)/Math.abs(x.entry-x.sl)<2){$('fResult').textContent='RR < 2 — paper save blocked';return}try{
+ const d=await privateRequest(x);$('fResult').textContent=d.ok?(currentLang==='en'?'Paper trade saved. No live order placed.':'معامله آزمایشی ذخیره شد؛ سفارش واقعی ارسال نشد.'):JSON.stringify(d);
+ await privateLoad();
+ }catch(e){$('fResult').textContent=String(e.message)}};
+loadFutures();
+
+const chartCoins=['BTC','ETH','SOL','BNB','XRP','DOGE','ADA','TRX','LINK','SUI','AVAX','LTC','DOT','TON','NEAR','TAO','ONDO','ZEC','XMR','BCH','HBAR','XLM','SHIB','USDT'];
+function populateSymbols(id,arr){const el=$(id);el.replaceChildren(...arr.map(s=>{const o=node('option',s);o.value=s;return o}))}
+populateSymbols('chartSymbol',chartCoins);const newsSelect=$('newsSymbol');for(const symbol of chartCoins){const o=node('option',symbol);o.value=symbol;newsSelect.append(o)}
+function chartLink(container,label,url){
+ const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener noreferrer';a.textContent=label;
+ a.style.cssText='display:inline-block;color:#8dd8ff;border:1px solid #385475;border-radius:10px;padding:10px;margin:4px';container.append(a);
+}
+let tvLoader;
+function ensureTradingView(){
+ if(tvLoader)return tvLoader;
+ tvLoader=new Promise((resolve,reject)=>{
+  const script=document.createElement('script');script.type='module';
+  script.src='https://widgets.tradingview-widget.com/w/en/tv-advanced-chart.js';
+  script.onload=()=>resolve(true);script.onerror=()=>reject(Error('TradingView widget loader unavailable'));
+  document.head.append(script);
+ });
+ return tvLoader;
+}
+async function tvWidget(id,symbol,interval){
+ const target=$(id);const requestId=String((Number(target.dataset.chartRequest)||0)+1);target.dataset.chartRequest=requestId;target.dataset.chartSymbol=symbol;target.replaceChildren();
+ const fallback=node('div',currentLang==='en'?'Loading TradingView chart…':'در حال بارگذاری نمودار TradingView…','muted');
+ target.append(fallback);
+ const link=node('div','');target.append(link);
+ chartLink(link,currentLang==='en'?'Open chart directly':'باز کردن مستقیم نمودار','https://www.tradingview.com/chart/?symbol='+encodeURIComponent(symbol));
+ try{
+  await ensureTradingView();
+  if(target.dataset.chartRequest!==requestId)return;
+  const chart=document.createElement('tv-advanced-chart');
+  chart.setAttribute('symbol',symbol);chart.setAttribute('interval',interval);
+  chart.setAttribute('theme','dark');chart.setAttribute('timezone','Etc/UTC');
+  chart.setAttribute('style','display:block;width:100%;height:460px;min-height:460px');
+  chart.setAttribute('allow-symbol-change','true');
+  chart.setAttribute('locale',currentLang==='en'?'en':'fa');
+  target.insertBefore(chart,link);
+  fallback.remove();
+ }catch(e){if(target.dataset.chartRequest!==requestId)return;fallback.textContent=(currentLang==='en'?'Chart embed blocked; use the direct link.':'نمایش داخلی مسدود است؛ از لینک مستقیم استفاده کنید.')}
+}
+function showCoinChart(){
+ const symbol=$('chartSymbol').value,tf=$('chartTf').value;
+ tvWidget('tvChart','BINANCE:'+symbol+'USDT',tf);
+ const links=$('externalCharts');links.replaceChildren();
+ chartLink(links,'TradingView','https://www.tradingview.com/chart/?symbol='+encodeURIComponent('BINANCE:'+symbol+'USDT'));
+ chartLink(links,'Crypto Bubbles','https://cryptobubbles.net/');
+ chartLink(links,'TradingSignals — search','https://www.google.com/search?q='+encodeURIComponent('TradingSignals '+symbol+' crypto chart'));
+}
+$('chartShow').onclick=showCoinChart;showCoinChart();
+async function loadUs(){
+ try{
+ const res=await window.atlasDeskPublic('/api/us-markets',{cache:'no-store'});if(!res.ok)throw Error('HTTP '+res.status);
+ const data=await res.json();const groups=data.groups||{all:data.symbols};const quotes=$('us-jev-quotes');if(quotes){renderRows('us-jev-quotes',(data.quotes||[]).filter(x=>x.status==='OK'||x.status==='STALE'),x=>[x.symbol+' · '+x.status,num(x.price)+' '+x.unit+' | '+fmt(x.captured_at)]);if(!(data.quotes||[]).some(x=>x.status==='OK'||x.status==='STALE'))quotes.textContent='US index quotes unavailable / قیمت شاخص‌ها در دسترس نیست';}
+ const update=()=>{const group=$('usGroup').value;populateSymbols('usSymbol',groups[group]||data.symbols);showUsChart()};
+ $('usGroup').onchange=update;update();
+ }catch(e){$('usChart').replaceChildren(node('div',String(e.message),'warn'))}
+}
+function showUsChart(){if($('usSymbol').value)tvWidget('usChart',$('usSymbol').value,'D')}
+$('usChartBtn').onclick=showUsChart;loadUs();
+async function loadCryptoNews(){
+ const list=$('newsRows');list.replaceChildren(node('div',currentLang==='en'?'Loading headlines…':'در حال دریافت تیترها…'));
+ try{
+ const res=await window.atlasDeskPublic('/api/crypto-news?symbol='+encodeURIComponent($('newsSymbol').value),{cache:'no-store'});if(!res.ok){if(res.status===503){list.replaceChildren(node('div',currentLang==='en'?'News provider temporarily unavailable. Select a coin to see related TradingView news.':'منبع خبر موقتاً در دسترس نیست. برای دیدن اخبار مرتبط TradingView یک ارز انتخاب کنید.','warn'));return}throw Error('HTTP '+res.status)}
+ const data=await res.json();list.replaceChildren();
+ if(!data.items?.length){list.append(node('div',currentLang==='en'?'No headlines found.':'تیتر خبری یافت نشد.'));return}
+ for(const x of data.items){const div=node('div','','row');const a=document.createElement('a');a.textContent=x.title;a.href=x.link;a.target='_blank';a.rel='noopener noreferrer';a.style.color='#9de0ff';div.append(a,node('small',(x.source||'Google News')+' · '+x.published));list.append(div)}
+ }catch(e){list.replaceChildren(node('div',(currentLang==='en'?'News feed unavailable: ':'دریافت اخبار ممکن نیست: ')+e.message,'warn'))}
+}
+$('newsLoad').onclick=loadCryptoNews;$('newsSymbol').onchange=loadCryptoNews;loadCryptoNews();
+
+let newsWidgetLoader;
+function ensureNewsWidget(){
+ if(newsWidgetLoader)return newsWidgetLoader;
+ newsWidgetLoader=new Promise((resolve,reject)=>{
+  const s=document.createElement('script');s.type='module';s.src='https://widgets.tradingview-widget.com/w/en/tv-news-feed.js';
+  s.onload=()=>resolve(true);s.onerror=()=>reject(Error('News widget unavailable'));document.head.append(s);
+ });return newsWidgetLoader;
+}
+async function renderNewsWidget(id,symbol){
+ const target=$(id);target.replaceChildren(node('div',currentLang==='en'?'Loading TradingView news…':'در حال بارگذاری اخبار TradingView…','muted'));
+ try{
+  await ensureNewsWidget();const w=document.createElement('tv-news-feed');
+  if(symbol)w.setAttribute('symbol',symbol);
+  w.setAttribute('theme','dark');
+  w.setAttribute('color-theme','dark');
+  w.setAttribute('data-color-theme','dark');
+  w.style.colorScheme='dark';
+  w.setAttribute('style','display:block;width:100%;min-height:360px;color-scheme:dark;background:#13233b');
+  target.replaceChildren(w);
+ }catch(e){target.replaceChildren(node('div',currentLang==='en'?'TradingView news unavailable.':'اخبار TradingView در دسترس نیست.','warn'))}
+}
+const oldNewsChange=$('newsSymbol').onchange;
+$('newsSymbol').onchange=()=>{oldNewsChange();renderNewsWidget('tvNewsFeed',$('newsSymbol').value?'BINANCE:'+$('newsSymbol').value+'USDT':'')};
+renderNewsWidget('tvNewsFeed','');
+$('usNewsBtn').onclick=()=>renderNewsWidget('usNewsFeed',$('usSymbol').value);
+$('usChartBtn2').onclick=showUsChart;
+
+$('quantRiskRun').onclick=async()=>{
+ const out=$('quantRiskOutput');out.textContent='در حال بررسی داده‌ها…';
+ try{
+  const sym=$('quantRiskSymbol').value;
+  const res=await window.atlasDeskPublic('/api/quant-risk?symbol='+encodeURIComponent(sym),{cache:'no-store'});
+  if(!res.ok)throw Error('HTTP '+res.status);
+  const d=await res.json();if($('quantRiskSymbol').value!==sym)return;const valid=['observed','ok'].includes(d.status)&&d.symbol===sym&&d.return_observations>=30&&[d.var95,d.cvar95,d.max_drawdown].every(v=>typeof v==='number'&&Number.isFinite(v)&&v>=0);
+  out.replaceChildren();
+  const line=(label,value)=>{const el=document.createElement('p');el.textContent=label+': '+value;out.append(el)};
+  const number=v=>Number.isFinite(Number(v))&&v!==null?Number(v).toLocaleString('fa-IR'):'ناموجود';
+  const percent=v=>valid&&v!==null&&v!==undefined&&Number.isFinite(Number(v))?(Number(v)*100).toFixed(2)+'٪':'محاسبه نشد';
+  line('نماد',sym);
+  line('وضعیت',valid?'داده کافی و تازه برای محاسبه موجود است':'داده کافی یا تازه برای محاسبه معتبر وجود ندارد');
+  line('تعداد قیمت‌های ثبت‌شده',number(d.price_points));
+  line('تعداد بازده‌های قابل محاسبه',number(d.return_observations));
+  line('آخرین ثبت',d.latest_at?fmt(d.latest_at):'ثبت نشده');
+  line('VaR در سطح ۹۵٪',percent(d.var95));
+  line('CVaR در سطح ۹۵٪',percent(d.cvar95));
+  line('بیشترین افت تاریخی',percent(d.max_drawdown));
+  if(!valid){const p=document.createElement('p');p.className='warn';p.textContent='شاخص‌های ریسک به‌دلیل کمبود نمونه یا قدیمی‌بودن داده محاسبه نشده‌اند. نبود داده به معنی نبود ریسک نیست.';out.append(p)}
+ }catch(e){out.textContent='دریافت داده ریسک ناموفق بود: '+String(e.message||e)}
+};
+
+/* Unified operational status and paper trading; no real execution. */
+async function loadOperations(){const e=$('opsError');e.textContent='';try{const r=await window.atlasDeskPublic('/api/status',{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const d=await r.json();$('opsService').textContent='JEV snapshot / production status unavailable | '+(d.checked_at||'');$('opsCount').textContent='Unavailable';$('opsRuns').replaceChildren(...(d.cycles||[]).map(x=>node('div',x.cycle+' — '+(x.generated_at?'JEV snapshot '+fmt(x.generated_at)+' · '+x.status:'بدون اجرای ثبت‌شده'),'row')));$('opsAlerts').replaceChildren(...((d.alerts||[]).length?d.alerts.map(x=>node('div',[x.symbol,x.direction,x.timeframe,fmt(x.timestamp)].filter(Boolean).join(' | '),'row')):[node('div','داده عملیاتی هشدار در دسترس نیست','muted')]))}catch(err){$('opsService').textContent='نامشخص';e.textContent='خطا در دریافت وضعیت: '+String(err.message||err)}}
+$('opsRefresh').onclick=loadOperations;
+const labIntervals={'1h':3600000,'4h':14400000,'1d':86400000};
+const labProviderIntervals={okx:{'1h':'1H','4h':'4H','1d':'1D'},bybit:{'1h':'60','4h':'240','1d':'D'}};
+const labCoinIds={BTCUSDT:'bitcoin',ETHUSDT:'ethereum',SOLUSDT:'solana',BNBUSDT:'binancecoin'};
+const labFallbackSymbols=['BTC','ETH','USDT','BNB','XRP','USDC','SOL','TRX','DOGE','ADA','LINK','XLM','SUI','AVAX','LTC','SHIB','HBAR','DOT','BCH','XMR','NEAR','ONDO','TAO','ZEC','TON','UNI','AAVE','ETC','APT','ARB','OP','FIL','ATOM','ICP','INJ','POL','PEPE','WIF','FET','RENDER','STX','TIA','SEI','ALGO','VET','MKR','IMX','GRT','RUNE','JUP'];
+let labCoinCatalogLoaded=false;
+function labPopulateCoins(items,source){const selected=$('labSymbol').value,unique=new Set();const options=[];for(const item of items){const symbol=String(item.symbol||'').toUpperCase().replace(/[^A-Z0-9]/g,'');if(!symbol||unique.has(symbol)||symbol==='USDT'||symbol==='USDC'||symbol==='DAI'||symbol==='FDUSD'||symbol==='TUSD')continue;unique.add(symbol);const pair=symbol+'USDT';if(item.id)labCoinIds[pair]=item.id;const o=document.createElement('option');o.value=pair;o.textContent=symbol+' — '+(item.name||symbol);options.push(o)}if(!options.length)throw Error('empty catalog');$('labSymbol').replaceChildren(...options);$('labSymbol').value=options.some(o=>o.value===selected)?selected:options[0].value;labCoinCatalogLoaded=true;$('labStatus').textContent='فهرست '+options.length+' ارز ('+source+'). موجود بودن بازار معاملاتی هنگام دریافت کندل بررسی می‌شود.'}
+async function labLoadCoinCatalog(){try{const data=await labFetch('https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=100&page=1&sparkline=false');if(!Array.isArray(data)||data.length<20)throw Error('CoinGecko catalog incomplete');labPopulateCoins(data,'CoinGecko top 100 by market cap')}catch(e){if(!labCoinCatalogLoaded){labPopulateCoins(labFallbackSymbols.map(symbol=>({symbol,name:symbol,id:labCoinIds[symbol+'USDT']})),'offline fallback')}else{$('labStatus').textContent='به‌روزرسانی فهرست ناموفق؛ فهرست قبلی حفظ شد: '+String(e.message||e)}}}
+$('labUpdateCoins').onclick=()=>labLoadCoinCatalog();
+
+let labCandles=[],labProvider=null,labChartInstance=null,labSeries=null,labLine=null,labPoints=[],labChartResizeObserver=null;
+function labParse(provider,data,now,ms){let rows;if(provider==='okx'){if(data.code!=='0'||!Array.isArray(data.data))throw Error('invalid OKX response');rows=data.data.filter(r=>r[8]==='1').map(r=>({t:+r[0],o:+r[1],h:+r[2],l:+r[3],c:+r[4],v:+r[5]}))}else if(provider==='bybit'){if(data.retCode!==0||!Array.isArray(data.result?.list))throw Error('invalid Bybit response');rows=data.result.list.map(r=>({t:+r[0],o:+r[1],h:+r[2],l:+r[3],c:+r[4],v:+r[5]}))}else{if(!Array.isArray(data))throw Error('invalid Binance response');rows=data.filter(r=>+r[6]<now).map(r=>({t:+r[0],o:+r[1],h:+r[2],l:+r[3],c:+r[4],v:+r[5]}))}const seen=new Set();return rows.filter(x=>x.t+ms<=now&&[x.t,x.o,x.h,x.l,x.c,x.v].every(Number.isFinite)&&x.l>0&&x.v>=0&&x.h>=Math.max(x.o,x.c)&&x.l<=Math.min(x.o,x.c)).sort((a,b)=>a.t-b.t).filter(x=>{if(seen.has(x.t))return false;seen.add(x.t);return true}).map(x=>({time:Math.floor(x.t/1000),open:x.o,high:x.h,low:x.l,close:x.c,volume:x.v}))}
+async function labFetch(url){const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),7000);try{const r=await fetch(url,{cache:'no-store',signal:ctrl.signal});if(!r.ok)throw Error('HTTP '+r.status);return await r.json()}finally{clearTimeout(timer)}}
+async function labReference(symbol){try{const id=labCoinIds[symbol],data=await labFetch('https://api.coingecko.com/api/v3/simple/price?ids='+id+'&vs_currencies=usd&include_last_updated_at=true'),x=data[id],p=Number(x?.usd),t=Number(x?.last_updated_at);if(!(p>0)||!Number.isFinite(t)||Date.now()-t*1000>1800000)throw Error('stale');return 'CoinGecko USD '+p}catch{return 'CoinGecko unavailable'}}
+async function labLoad(){labCandles=[];labProvider=null;$('labPaper').disabled=true;$('labStatus').textContent='در حال بررسی منابع…';const sym=$('labSymbol').value,tf=$('labInterval').value,ms=labIntervals[tf],pair=sym.replace('USDT','-USDT'),sources=[['okx','https://www.okx.com/api/v5/market/history-candles?instId='+pair+'&bar='+labProviderIntervals.okx[tf]+'&limit=300'],['bybit','https://api.bybit.com/v5/market/kline?category=spot&symbol='+sym+'&interval='+labProviderIntervals.bybit[tf]+'&limit=300'],['binance','https://api.binance.com/api/v3/klines?symbol='+sym+'&interval='+tf+'&limit=300']],failures=[];for(const [name,url] of sources){try{const data=await labFetch(url),rows=labParse(name,data,Date.now(),ms);if(rows.length<30||Date.now()-rows.at(-1).time*1000>ms*3)throw Error('insufficient or stale closed candles');labCandles=rows;labProvider=name;break}catch(e){failures.push(name+': '+String(e.message||e))}}if(!labCandles.length){$('labStatus').textContent='داده معتبر در دسترس نیست؛ ثبت معامله غیرفعال است. '+failures.join('; ');return}const cg=await labReference(sym);$('labStatus').textContent='منبع کندل: '+labProvider+' | '+cg+' | '+labCandles.length+' کندل بسته‌شده';try{if(!window.LightweightCharts){await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js';script.onload=resolve;script.onerror=()=>reject(Error('chart library unavailable'));document.head.append(script)})}if(labChartInstance)labChartInstance.remove();const chartHost=$('labChart'),chartWidth=Math.max(300,Math.floor(chartHost.getBoundingClientRect().width||chartHost.parentElement.clientWidth||300));labChartInstance=LightweightCharts.createChart(chartHost,{width:chartWidth,height:Math.max(300,Math.floor(chartHost.getBoundingClientRect().height||420)),layout:{background:{color:'#13233b'},textColor:'#d7e4f5'},grid:{vertLines:{color:'#263c57'},horzLines:{color:'#263c57'}},rightPriceScale:{borderColor:'#39516d'},timeScale:{borderColor:'#39516d',timeVisible:true,secondsVisible:false},localization:{locale:'en-US'}});if('ResizeObserver'in window){if(!labChartResizeObserver){labChartResizeObserver=new ResizeObserver(entries=>{const width=Math.floor(entries[0]?.contentRect.width||chartHost.clientWidth);if(width>0&&labChartInstance)labChartInstance.applyOptions({width})});labChartResizeObserver.observe(chartHost)}}labSeries=labChartInstance.addCandlestickSeries({upColor:'#19c995',downColor:'#f06474',borderUpColor:'#19c995',borderDownColor:'#f06474',wickUpColor:'#19c995',wickDownColor:'#f06474'});labSeries.setData(labCandles.map(({time,open,high,low,close})=>({time,open,high,low,close})));labChartInstance.timeScale().fitContent();labPoints=[];labLine=null;labChartInstance.subscribeClick(p=>{if(!p.time||!p.point)return;const price=labSeries.coordinateToPrice(p.point.y);if(!Number.isFinite(price))return;labPoints.push({time:p.time,value:price});if(labPoints.length===2){if(labLine)labChartInstance.removeSeries(labLine);labLine=labChartInstance.addLineSeries({color:'#f7c873',lineWidth:2});labLine.setData(labPoints);labPoints=[]}})}catch(e){$('labStatus').textContent+=' | نمودار در دسترس نیست: '+String(e.message||e)}$('labPaper').disabled=false}
+$('labLoad').onclick=labLoad;$('labPaper').disabled=true;$('labPaper').onclick=()=>{if(!labCandles.length||!labProvider)return;const q=Number($('labQty').value),p=labCandles.at(-1).close;if(!(q>0&&Number.isFinite(q)&&q<=1e9))return;$('labPaper').disabled=true;try{const key='atlas-unified-paper-v1',journal=JSON.parse(localStorage.getItem(key)||'[]');if(!Array.isArray(journal))throw Error('invalid journal');journal.push({at:new Date().toISOString(),symbol:$('labSymbol').value,side:$('labSide').value,qty:q,price:p,fee:q*p*0.001,provider:labProvider});localStorage.setItem(key,JSON.stringify(journal));$('labJournal').textContent=journal.slice(-8).map(x=>x.at+' | '+x.side+' '+x.symbol+' '+x.qty+' @ '+x.price+' ('+x.provider+')').join(' | ')}catch(e){$('labStatus').textContent='ثبت محلی ممکن نشد: '+String(e.message||e)}finally{$('labPaper').disabled=false}};
+// Initial catalog is visible even before API access; live CoinGecko refresh is optional.
+labLoadCoinCatalog();
+const unifiedPreviousSwitchTab=switchTab;switchTab=function(id){unifiedPreviousSwitchTab(id);if(id==='operations')loadOperations();if(id==='futures')loadFutures();if(id==='laboratory'){if(!labCoinCatalogLoaded)labLoadCoinCatalog();if(!labCandles.length)labLoad()}};
+</script><script src="./atlas-upgrade.js?v=3ad2ca02" defer></script><script src="./atlas-coinglass-widget.js?v=jev33" defer></script><script src="./atlas-quant.js?v=cdeaaa8" defer></script><script src="./atlas-setups.js?v=jev32" defer></script><script defer src="../assets/atlas-liquidity.js"></script></body></html>+num(x.price_usd)+' | '+fmt(x.price_at)+' | WAIT','muted'))}}catch(e){host.replaceChildren(node('p','JEV MTF unavailable','warn'))}}
+let metalAnalysisRequest=0;
+let parityRequest=0;
+async function loadDeskParity(){
+ const request=++parityRequest, box=$('deskParity'),en=currentLang==='en';
+ try{
+  const res=await window.atlasDeskPublic('/api/iran-relative-value?schema=2',{cache:'no-store',signal:AbortSignal.timeout(15000)});
+  if(!res.ok)throw Error();
+  const data=await res.json();
+  if(!Array.isArray(data.comparisons)||!data.units)throw Error();
+  if(request!==parityRequest)return;
+  box.replaceChildren(...data.comparisons.map(row=>{
+   const val=v=>Number.isFinite(v)?num(v):'—';
+   const market=val(row.market_toman??row.market_toman_per_gram), fair=val(row.fair_toman??row.fair_toman_per_gram);
+   const label=en?row.symbol:row.name_fa;
+   return node('p',label+' · '+(en?'Market ':'بازار ')+market+' · '+(en?'Intrinsic ':'ارزش ذاتی ')+fair+' '+(en?'toman':'تومان')+' · '+(en?'Premium ':'حباب ')+val(row.bubble_pct)+(row.bubble_pct==null?'':'٪')+' · '+(row.captured_at?fmt(row.captured_at):(en?'No market quote':'قیمت بازار ثبت نشده')));
+  }));
+ }catch{if(request===parityRequest)box.textContent=en?'Valuation data unavailable':'داده معتبر برای ارزش‌گذاری در دسترس نیست'}
+}
+async function metalAnalysis(){
+ const requestId=++metalAnalysisRequest;
+ const sym=$('metalSymbol').value,tf=$('metalTf').value,out=$('metalAnalysis');
+ if(!sym){out.replaceChildren(node('div',currentLang==='en'?'No metal symbols found.':'نماد فلزی در داده‌ها یافت نشد.','warn'));return}
+ out.replaceChildren(node('div',currentLang==='en'?'Loading recorded observations…':'در حال بررسی داده‌های واقعی ثبت‌شده…'));
+ try{
+  // A transient Edge Function 503 must not strand the panel in loading state.
+  // Retry only transport errors and 5xx; never invent or cache market prices.
+  let d, lastError;
+  for(let attempt=0;attempt<3;attempt++){
+   try{
+    const res=await window.atlasDeskPublic('/api/metals-analysis?symbol='+encodeURIComponent(sym),{cache:'no-store',signal:AbortSignal.timeout(7000)});
+    if(!res.ok)throw Error("JEV metal data unavailable");
+    d=await res.json();
+    if(d.symbol!==sym)throw Error('Unexpected metal symbol');
+    break;
+   }catch(err){
+    lastError=err;
+    if(requestId!==metalAnalysisRequest)return;
+    if(attempt===2||String(err.message||err).startsWith('HTTP 4'))throw err;
+    await new Promise(resolve=>setTimeout(resolve,350*(attempt+1)));
+   }
+  }
+  if(!d)throw lastError||Error('No metal observations');if(requestId!==metalAnalysisRequest)return;const hours={'1h':1,'4h':4,'12h':12,'24h':24,'1w':168}[tf];
+  const c=(d.changes||[]).find(x=>x.hours===hours);
+  const isEn=currentLang==='en';
+  const title=(isEn?'Recorded price: ':'قیمت ثبت‌شده: ')+(d.latest_price===null?'—':num(d.latest_price))+' '+d.unit;
+  const trend=c?.status==='observed'?
+   (isEn?'Observed change: ':'تغییر مشاهده‌شده: ')+num(c.change_pct)+'% · '+(c.direction==='up'?(isEn?'Up':'صعودی'):c.direction==='down'?(isEn?'Down':'نزولی'):(isEn?'Flat':'خنثی')):
+   (isEn?'Insufficient observations for this timeframe':'داده‌های کافی برای تحلیل این بازه وجود ندارد');
+  out.replaceChildren(node('div',sym+' | '+title),node('div',tf+' | '+trend),
+   node('div',(isEn?'Samples: ':'تعداد نمونه: ')+d.sample_count+' | '+(isEn?'History coverage: ':'پوشش تاریخی: ')+d.coverage_hours+'h'),
+   node('div',d.stale?(isEn?'⚠ Historical data is stale':'⚠ داده‌های ذخیره‌شده قدیمی هستند'):(isEn?'Recorded data freshness acceptable':'تازگی داده ثبت‌شده قابل قبول است'),'warn'),
+   node('small',(isEn?'Latest observation: ':'آخرین ثبت: ')+fmt(d.latest_at)),node('small',d.proxy?String(d.source||'Futures proxy')+(isEn?' · NOT spot':' · نه قیمت نقدی'):'ATLAS recorded observations'),
+   node('small',isEn?'Observed change is not an RSI/MACD signal or investment recommendation.':'تغییر مشاهده‌شده، سیگنال RSI/MACD یا توصیه سرمایه‌گذاری نیست.'));if(d.decision){out.append(node('div','4H research | '+d.bias+' | '+d.decision+' | EMA200 '+num(d.ema200)+' | ATR '+num(d.atr14)));if(d.decision!=='WAIT'&&!d.stale)out.append(node('small','Paper | Entry '+num(d.entry)+' | SL '+num(d.sl)+' | TP2 '+num(d.tp2)+' | RR '+num(d.rr)));}
+ }catch(e){if(requestId!==metalAnalysisRequest)return;out.replaceChildren(node('div',sym+' | '+(currentLang==='en'?'Metal analysis unavailable: ':'دریافت تحلیل فلزات ناموفق بود: ')+String(e.message||e),'warn'))}
+}
+$('metalAnalyze').onclick=metalAnalysis;
+const METAL_SYMBOLS=['XAUUSD','XAGUSD','COPPER','SILVER999_FAIR','GOLD18','COIN_EMAMI'];
+function initMetalSymbols(){
+ const el=$('metalSymbol');if(el.options.length)return;
+ el.replaceChildren(...METAL_SYMBOLS.map(sym=>{const opt=node('option',sym);opt.value=sym;return opt}));
+}
+initMetalSymbols();
+$('metalSymbol').onchange=metalAnalysis;
+$('metalTf').onchange=metalAnalysis;
+const originalSwitchTab=switchTab;
+switchTab=function(id){originalSwitchTab(id);if(id==='metals'){initMetalSymbols();metalAnalysis()}if(id==='portfolio'&&initData)privateLoad()};
+
+function iranAnalysis(){const sym=$('iranSymbol').value,r=(state.iran||[]).find(x=>x.symbol===sym);if(!r){$('iranAnalysis').textContent='داده معتبر نماد در دسترس نیست';return}$('iranAnalysis').replaceChildren(node('div',r.symbol+' · '+r.name+' | '+num(r.price_toman)+' تومان'),node('div','تغییر روزانه: '+num(r.pct)+'٪ | حجم: '+num(r.volume)),node('small','منبع: '+r.source+' | زمان دریافت (نه زمان معامله): '+fmt(r.captured_at)))}
+function renderIran(){const q=$('iran-search').value.trim().replace(/ي/g,'ی').replace(/ك/g,'ک');const rows=(state.iran||[]).filter(x=>!q||(x.symbol+' '+x.name).replace(/ي/g,'ی').replace(/ك/g,'ک').includes(q));renderRows('iranlist',rows,x=>[x.symbol+' · '+x.name,num(x.price_toman)+' تومان | '+num(x.pct)+'٪']);$('iran-source').textContent=(state.iran_source||'منبع ناموجود')+' | '+rows.length+' / '+(state.iran||[]).length+' | قیمت تابلو، زمان دریافت با زمان معامله متفاوت است';renderRows('iran-fx-list',state.iran_fx||[],x=>[x.symbol+(x.derived?' · محاسباتی':''),num(x.price_toman)+' تومان | '+(x.source||'—')+' | '+fmt(x.captured_at)]);renderRows('iran-fund-list',state.iran_funds||[],x=>[x.symbol+' · '+x.name,num(x.price_toman)+' تومان | NAV ناموجود']);$('iran-search').disabled=!(state.iran||[]).length;$('iranAnalyze').disabled=!(state.iran||[]).length;$('iranSymbol').disabled=!(state.iran||[]).length;if(!(state.iran||[]).length)$('iran-source').textContent=currentLang==='en'?'Iran market feed unavailable; not disabled.':'فید بازار ایران فعلاً در دسترس نیست؛ بخش غیرفعال نشده است.';}
+$('iran-search').oninput=renderIran;
+$('analyze').onclick=analysis;$('iranAnalyze').onclick=iranAnalysis;$('refresh').onclick=load;
+
+async function load(){$('notice').textContent='';try{const r=await window.atlasDeskPublic('/api/overview',{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const d=await r.json();Object.assign(state,d);renderScopedNotice();renderMtfMatrix();$('metrics').replaceChildren(...[['وضعیت موتور','JEV snapshot'],['تعداد هشدارهای نمایشی','Unavailable'],['نمادهای کریپتو',String(d.crypto.length)],['نمادهای بورس ایران',d.iran.length?String(d.iran.length):'Unavailable']].map(([a,b])=>{const x=node('article','','card');x.append(node('small',a),node('div',b,'metric'));return x}));
+const cf=x=>[x.cycle,x.generated_at?'JEV snapshot · '+x.status+' | '+fmt(x.generated_at):'No recorded run'];renderRows('cycles',d.cycles,cf);renderRows('allcycles',d.cycles,cf);
+const af=x=>[[x.symbol,x.direction,x.timeframe].filter(Boolean).join(' · '),fmt(x.timestamp),String(x.direction).toLowerCase().includes('bull')?'up':''];renderRows('latest',d.alerts.slice(0,6),af);renderRows('allalerts',d.alerts,af);
+renderRows('cryptolist',d.crypto.slice(0,50),x=>[x.symbol,num(x.price)+' · '+fmt(x.captured_at)]);renderIran();
+const metals=['XAUUSD','XAGUSD','COPPER','SILVER999_FAIR','GOLD18','COIN_EMAMI','USD_IRR','USDT_IRR'];const visible=(d.metals||[]).filter(x=>metals.includes(x.symbol));
+renderRows('metallist',visible,x=>[x.symbol,num(x.price)+' · '+(x.unit||'واحد تأیید نشده')+' · '+fmt(x.captured_at)]);
+const metalSelect=$('metalSymbol');const previousMetal=metalSelect.value;metalSelect.replaceChildren(...metals.slice(0,6).map(sym=>{const o=node('option',sym);o.value=sym;return o}));if(previousMetal)metalSelect.value=previousMetal;metalAnalysis();loadDeskParity();
+renderRows('deepreports',(d.deep||[]).slice(0,25),x=>[x.symbol+' · '+(x.asset_group||'')+' · '+(x.direction||'—')+' · '+(x.decision_state||'—'),'RSI '+num(x.rsi)+' | EMA200 '+num(x.ema200)+' | قیمت '+num(x.price)+' | '+fmt(x.captured_at)]);
+const deskConfirmedStates=new Set(['CONFIRMED','VALIDATED','EXECUTABLE','READY']);const safeOpportunities=(d.opportunities||[]).filter(x=>{const state=String(x.state||x.lifecycle_state||x.status||'').toUpperCase(),side=String(x.direction||'').toUpperCase(),entry=Number(x.entry),sl=Number(x.sl),tp=Number(x.tp1),confidence=Number(x.confidence),age=Date.now()-Date.parse(x.updated_at||x.timestamp||x.created_at||'');return deskConfirmedStates.has(state)&&Number.isFinite(age)&&age>=-300000&&age<=6*3600000&&[entry,sl,tp,confidence].every(Number.isFinite)&&entry>0&&sl>0&&tp>0&&confidence>=55&&(side==='LONG'?sl<entry&&entry<tp:side==='SHORT'?tp<entry&&entry<sl:false)});renderRows('signals',safeOpportunities,x=>[x.symbol+' · '+x.direction+' · '+(x.state||x.lifecycle_state||x.status),'ورود '+num(x.entry)+' | حدضرر '+num(x.sl)+' | هدف '+num(x.tp1)+' | اطمینان '+num(x.confidence)]);
+const sel=$('iranSymbol'),old=sel.value;sel.replaceChildren(...d.iran.filter(x=>x.symbol&&x.price!==null).map(x=>{const o=node('option',x.symbol);o.value=x.symbol;return o}));if(d.iran.some(x=>x.symbol===old))sel.value=old;analysis();iranAnalysis();translateUI();
+}catch(e){
+ const en=currentLang==='en',detail=String(e.message||e);
+ Object.keys(state).forEach(k=>delete state[k]);$('jev-mtf-matrix').replaceChildren();renderIran();$('iranSymbol').replaceChildren();iranAnalysis();
+ const message=en?'Dashboard data unavailable ('+detail+'). No live values are being shown. Retry after the data service recovers.':'داده‌های داشبورد در دسترس نیست ('+detail+'). فعلاً هیچ عددی به‌عنوان زنده نمایش داده نمی‌شود؛ پس از بازیابی سرویس دوباره بروزرسانی کنید.';
+ $('notice').textContent=message;
+ $('metrics').replaceChildren(...(en?['Engine status','Recent alerts','Crypto assets','Iran market assets']:['وضعیت موتور','هشدارهای اخیر','دارایی‌های کریپتو','دارایی‌های بازار ایران']).map(label=>{const x=node('article','','card');x.append(node('small',label),node('div',en?'Unavailable':'ناموجود','metric'));return x}));
+ for(const id of ['cycles','allcycles','latest','allalerts','cryptolist','iranlist','metallist','deepreports','signals','opportunities']){
+  const el=$(id);if(el)el.replaceChildren(node('div',message,'warn'));
+ }
+} }load();
+
+
+const initData=window.Telegram?.WebApp?.initData||"";let privateState=null;
+async function privateRequest(body){
+ if(!initData)throw Error("این قابلیت فقط در مینی‌اپ تأییدشده تلگرام فعال است.");
+ const r=await fetch(BASE+"/api/private",{method:body?"POST":"GET",headers:{"X-Telegram-Init-Data":initData,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined,cache:"no-store"});
+ const d=await r.json();if(!r.ok)throw Error(d.error||"خطای سرویس");return d;
+}
+
+function computeTradePnL(trades,opening){
+ const grouped=new Map();
+ for(const x of opening||[])if(Number(x.opening_qty)>0)grouped.set(x.coin,{lots:[{qty:Number(x.opening_qty),cost:Number(x.opening_cost)||null}],realized:0,unverified:0});
+ const ordered=[...trades].sort((a,b)=>new Date(a.traded_at)-new Date(b.traded_at)||a.id-b.id);
+ for(const t of ordered){
+  let item=grouped.get(t.coin);if(!item){item={lots:[],realized:0,unverified:0};grouped.set(t.coin,item)}
+  let qty=Number(t.qty),price=Number(t.unit_price),fee=Number(t.fee||0);
+  if(t.side==='BUY'){item.lots.push({qty,cost:price+fee/qty});continue}
+  let remaining=qty;
+  for(const lot of item.lots){const used=Math.min(remaining,lot.qty);if(used<=0)continue;if(lot.cost===null)item.unverified+=used;else item.realized+=used*(price-lot.cost)-fee*used/qty;lot.qty-=used;remaining-=used;if(remaining<1e-9)break}
+  if(remaining>1e-9)item.unverified+=remaining;
+ }
+ return grouped;
+}
+async function privateLoad(){
+ if(!initData)return;
+ try{
+  const d=await privateRequest();privateState=d;renderRows('paperOrders',d.paper_orders||[],x=>[x.symbol+' · '+x.side+' · '+x.status,'Entry '+num(x.entry)+' | SL '+num(x.stop_loss)+' | TP1 '+num(x.take_profit_1)+' | '+fmt(x.created_at)]);if(d.language&&d.language!==currentLang&&!localStorage.getItem('atlas_language'))setLang(d.language,false);
+  $('loginState').textContent="ورود تأییدشده تلگرام | شناسه کاربر "+d.user_id;
+  const basis=new Map(d.basis.map(x=>[x.coin,x])),prices=new Map((state.crypto||[]).map(x=>[x.symbol,Number(x.price)]));
+  const pnl=computeTradePnL(d.trades,d.opening);const total=d.holdings.reduce((n,x)=>n+(Number.isFinite(prices.get(x.coin))?Number(x.qty)*prices.get(x.coin):0),0);
+  renderRows('holdings',d.holdings,x=>{
+   const price=prices.get(x.coin),buy=Number(basis.get(x.coin)?.average_buy_price),valid=Number.isFinite(price)&&price>0;
+   const pct=valid&&buy>0?(price/buy-1)*100:null;
+   const weight=valid&&total>0?(100*Number(x.qty)*price/total).toFixed(1)+'٪':'—';
+   return [x.coin+' · '+num(x.qty)+' واحد · قیمت '+(valid?num(price):'ناموجود'),'وزن '+weight+' | سود/زیان '+(pct===null?'مبنای خرید ناموجود':pct.toFixed(2)+'٪'),pct===null?'':pct>=0?'up':'down'];
+  });
+  const pnlNote=document.createElement('div');pnlNote.className='muted';pnlNote.textContent='سود تحقق‌یافته صرفاً از معاملات جدید با مبنای خرید قابل‌ردیابی محاسبه می‌شود؛ فروش دارایی‌های قدیمی بدون مبنای خرید قطعی محسوب نمی‌شود.';$('holdings').append(pnlNote);
+  const realized=[...pnl.entries()].map(([coin,x])=>coin+': '+num(x.realized)+' USD'+(x.unverified>0?' | مقدار بدون مبنای خرید: '+num(x.unverified):'')).join(' · ');
+  const realizedNode=document.createElement('div');realizedNode.className='row';realizedNode.textContent='سود تحقق‌یافته دفتر جدید: '+(realized||'هنوز معامله‌ای ثبت نشده');$('holdings').append(realizedNode);
+  const member=document.createElement('div');member.className='muted';member.textContent='وضعیت عضویت: '+d.membership.status+' | طرح: '+d.membership.plan;$('loginState').append(member);
+  renderRows('trades',d.trades.slice(0,15),x=>[x.coin+' · '+x.side+' · '+num(x.qty),num(x.unit_price)+' USD · '+fmt(x.traded_at)]);
+  $('referrals').textContent='دعوت‌های ثبت‌شده: '+d.referral_count;
+ }catch(e){$('loginState').textContent='دسترسی به اطلاعات خصوصی: '+String(e.message||e)}
+}
+async function savePrivate(body){try{await privateRequest(body);$('notice').textContent='اطلاعات ثبت شد.';await privateLoad()}catch(e){$('notice').textContent=String(e.message||e)}}
+$('saveBasis').onclick=()=>savePrivate({action:'basis',coin:$('basisCoin').value,price:Number($('basisPrice').value),date:$('basisDate').value||null});
+$('saveTrade').onclick=()=>savePrivate({action:'trade',coin:$('tradeCoin').value,side:$('tradeSide').value,qty:Number($('tradeQty').value),price:Number($('tradePrice').value)});
+$('saveAlert').onclick=()=>savePrivate({action:'alert',coin:$('alertCoin').value,rise:$('risePct').value?Number($('risePct').value):null,fall:$('fallPct').value?Number($('fallPct').value):null});
+window.Telegram?.WebApp?.ready();window.Telegram?.WebApp?.expand();
+const startRef=new URLSearchParams(location.search).get('ref');
+if(startRef&&initData){const b=node('button','ثبت دعوت / Confirm referral');b.onclick=()=>savePrivate({action:'referral',inviter:startRef});$('loginState').after(b);}
+
+const EN={
+'میز کار هوشمند سرمایه‌گذاری':'Intelligent Investment Desk',
+'کریپتو · بورس ایران · فرصت‌ها · هشدارها':'Crypto · Iran Markets · Opportunities · Alerts',
+'↻ بروزرسانی':'↻ Refresh',
+'🇺🇸 بازار آمریکا':'🇺🇸 US Markets','📰 اخبار کریپتو':'📰 Crypto News','📉 چارت‌ها':'📉 Charts','📊 بروکر و فیوچرز':'📊 Broker & Futures','🧠 رادار ریسک':'🧠 Risk radar','🏠 خانه':'🏠 Home','💼 دارایی‌ها':'💼 Portfolio','📈 کریپتو':'📈 Crypto','🇮🇷 بورس ایران':'🇮🇷 Iran Stocks','🥇 فلزات':'🥇 Metals','🔔 هشدارها':'🔔 Alerts','🗓 گزارش‌ها':'🗓 Reports','🎯 فرصت‌ها':'🎯 Opportunities','🤝 دعوت':'🤝 Invite',
+'آخرین چرخه‌های تحلیل':'Latest analysis cycles','آخرین هشدارها':'Latest alerts','💼 سبد اختصاصی و سود و زیان':'💼 Personal portfolio & P/L',
+'ثبت مبنای خرید':'Set purchase cost basis','ثبت تراکنش در دفتر مستقل':'Record trade','ثبت':'Save','ذخیره':'Save',
+'📈 تحلیل رمزارزها':'📈 Crypto analysis','تحلیل':'Analyze','آخرین قیمت‌های ذخیره‌شده':'Latest saved prices',
+'🇮🇷 بورس و صندوق‌های ایران':'🇮🇷 Iran equities and funds','بررسی نماد':'Analyze symbol','تابلوی ایران':'Iran market board',
+'🥇 طلا، نقره و مس':'🥇 Gold, silver and copper','تحلیل چندبازه‌ای فلزات':'Multi-timeframe metals analysis',
+'🔔 هشدارهای صعود و ریزش':'🔔 Rise and fall alerts','تنظیم هشدار شخصی':'Personal alert thresholds','ذخیره هشدار':'Save alert',
+'🗓 گزارش‌های زمان‌بندی‌شده':'🗓 Scheduled reports','جزئیات آخرین گزارش':'Latest report details','نمایش گزارش':'Show report',
+'آخرین تحلیل DEEP4H':'Latest DEEP4H analysis','🎯 فرصت‌های ورود و خروج':'🎯 Entry and exit opportunities',
+'🤝 دعوت از کاربران':'🤝 Invite users','کپی لینک دعوت وب':'Copy web invite link',
+'یک ساعت':'One hour','۱ ساعت':'1 hour','۴ ساعت':'4 hours','۱۲ ساعت':'12 hours','۲۴ ساعت':'24 hours','یک هفته':'One week','یک ماه':'One month','هفته':'Week','ماه':'Month',
+'خرید':'Buy','فروش':'Sell','قیمت خرید USD':'Purchase price USD','مقدار':'Quantity','قیمت واحد USD':'Unit price USD','رشد ٪':'Rise %','ریزش ٪':'Fall %',
+'داده‌ای برای نمایش موجود نیست':'No data available','قیمت ذخیره‌شده':'Saved price','اطمینان':'Confidence',
+'برای نمایش دارایی‌های شخصی، این صفحه را از دکمه «اپلیکیشن ATLAS» داخل بات تلگرام باز کنید.':'To access your private portfolio, open this page using the ATLAS App button inside Telegram.',
+'این دفتر فعلاً موجودی‌های قبلی را تغییر نمی‌دهد؛ تطبیق حساب ضروری است.':'Legacy holdings are preserved; trade reconciliation is required.',
+'ثبت معامله به‌صورت اتمیک موجودی را بروزرسانی می‌کند. مبنای دارایی تاریخی محفوظ می‌ماند.':'Trades update holdings atomically. Legacy cost basis is preserved.',
+'قیمت محاسباتی نقره ۹۹۹ نرخ قطعی فروش نیست.':'Calculated silver 999 value is not an executable selling price.',
+'برای تنظیم آستانه شخصی در تلگرام:':'Set a personal alert threshold in Telegram:',
+'ارسال هشدار به‌صورت دوره‌ای اجرا می‌شود؛ تحویل واقعی به وضعیت سرویس وابسته است.':'Automated alert delivery is not yet fully verified.'
+};
+let currentLang='fa';const originalText=new WeakMap(),originalPlaceholders=new WeakMap();
+
+const DYNAMIC_EN={
+'🧠 رادار چندبازاری ریسک — حالت آزمایشی':'🧠 Multi-asset risk radar — shadow mode','📊 ارزیابی واقعی سیگنال‌های گذشته':'📊 Historical signal outcome audit','همه سطوح':'All levels','ریسک بالا':'High risk','ریسک متوسط':'Moderate risk','ریسک پایین':'Low risk','بروزرسانی رادار':'Refresh radar','📊 بروکر آزمایشی و فیوچرز — Paper Trading':'📊 Paper Broker & Futures','محاسبه معامله و حد سود/ضرر':'Trade and TP/SL calculator','محاسبه':'Calculate','ثبت معامله آزمایشی':'Save paper trade','معاملات آزمایشی من':'My paper trades','بدون اتصال به صرافی و بدون اجرای معامله واقعی. سطوح تاریخی هستند؛ قبل از تصمیم باید تازگی قیمت بررسی شود.':'No exchange connection or live orders. Historical levels require a freshness check.','🇺🇸 بازار آمریکا':'🇺🇸 US Markets','📰 اخبار مرتبط با بازار کریپتو':'📰 Crypto market news','📉 نمودارهای بازار بر اساس نماد':'📉 Symbol-based market charts','نمایش چارت':'Show chart','نمایش TradingView':'Show TradingView','بروزرسانی اخبار':'Refresh news','کل بازار / All crypto':'All crypto','وضعیت موتور':'Engine status','فعال':'Active','تعداد هشدارهای نمایشی':'Displayed alerts','نمادهای کریپتو':'Crypto assets','نمادهای بورس ایران':'Iran market assets',
+'قیمت ذخیره‌شده':'Saved price','قیمت ثبت‌شده':'Recorded price','روند':'Trend','هم‌سویی چندبازه‌ای':'Multi-timeframe alignment',
+'زمان ثبت':'Recorded at','آخرین ثبت':'Last recorded','داده موجود نیست':'No data available',
+'داده تحلیلی موجود نیست':'No analysis available','داده مستقیم این بازه موجود نیست':'No direct data for this timeframe',
+'داده مستقیم این بازه هنوز موجود نیست':'No direct data for this timeframe',
+'اطمینان':'Confidence','قیمت':'Price','ورود':'Entry','حدضرر':'Stop loss','هدف':'Target',
+'سود تحقق‌یافته دفتر جدید':'Realized P&L (new ledger)','هنوز معامله‌ای ثبت نشده':'No transactions recorded',
+'مقدار بدون مبنای خرید':'Quantity without verified cost basis','وزن':'Weight','سود/زیان':'Profit/Loss',
+'مبنای خرید ناموجود':'Cost basis unavailable','واحد':'units','وضعیت عضویت':'Membership status','طرح':'Plan',
+'ورود تأییدشده تلگرام':'Verified Telegram login','شناسه کاربر':'User ID','دسترسی به اطلاعات خصوصی':'Private data access',
+'لینک کپی شد.':'Link copied.','لینک دعوت':'Invite link','خطا در دریافت داده':'Data retrieval failed',
+'اطلاعات ثبت شد.':'Saved successfully.','دعوت‌های ثبت‌شده':'Registered referrals',
+'آخرین اجرای موفق':'Latest successful run','در حال دریافت گزارش…':'Loading report…',
+'رکورد تحلیلی مرتبط با این اجرا یافت نشد.':'No analytical records found for this run.',
+'خطای گزارش':'Report error','این‌ها رکوردهای تحلیلی نزدیک به زمان چرخه هستند، نه متن کامل گزارش اصلی.':'These are snapshots near the cycle, not the complete original report.',
+'داده‌ای برای نمایش موجود نیست':'No data available',
+'فولاد':'Foolad','فملی':'National Copper','شستا':'SHASTA','خودرو':'Khodro','خساپا':'Khasapa',
+'طلا':'Gold','نقره':'Silver','مس':'Copper','سکه':'Gold coin','دلار':'Dollar','تتر':'Tether',
+'صعودی':'Bullish','نزولی':'Bearish','خنثی':'Neutral','خرید':'Buy','فروش':'Sell',
+'انتظار':'Wait','رشد':'Rise','ریزش':'Fall','بالا':'Up','پایین':'Down',
+'بله':'Yes','خیر':'No','نامشخص':'Unknown','ناموجود':'Unavailable',
+'هشدار':'Alert','پایگاه داده':'Database','داده':'Data',
+'قیمت خرید':'Purchase price','تاریخ':'Date','ثبت':'Recorded',
+'این قابلیت فقط در مینی‌اپ تأییدشده تلگرام فعال است.':'This feature is available only in the verified Telegram Mini App.',
+'سود تحقق‌یافته صرفاً از معاملات جدید با مبنای خرید قابل‌ردیابی محاسبه می‌شود؛ فروش دارایی‌های قدیمی بدون مبنای خرید قطعی محسوب نمی‌شود.':'Realized P&L uses traceable cost basis. Legacy sales without a verified cost basis are excluded.',
+'در این نسخه، دارایی‌های خصوصی بدون ورود تأییدشده قابل نمایش نیستند.':'Private holdings require verified authentication.'
+};
+const faChars=/[\u0600-\u06FF]/;
+const transPairs=Object.entries({...EN,...DYNAMIC_EN}).sort((a,b)=>b[0].length-a[0].length);
+function translateValue(input){
+ const original=String(input??'');
+ if(currentLang!=='en'||!faChars.test(original))return original;
+ let value=original;
+ for(const [fa,en] of transPairs)if(value.includes(fa))value=value.split(fa).join(en);
+ value=value.replace(/[۰-۹]/g,x=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(x))).replace(/[٠-٩]/g,x=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(x))).replace(/٪/g,'%').replace(/،/g,',').replace(/؛/g,';');
+ // Never show untranslated Persian fragments in English mode. Unsupported labels are explicit, not silently mixed-language.
+ value=value.replace(/[\u0600-\u06FF]+(?:[‌\s]+[\u0600-\u06FF]+)*/g,'[translation unavailable]');
+ return value;
+}
+function translateUI(){
+ document.documentElement.lang=currentLang;document.documentElement.dir=currentLang==='fa'?'rtl':'ltr';
+ const walk=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+ while(walk.nextNode()){
+  const n=walk.currentNode;if(n.parentElement?.closest('script,style,#atlas-ui-status'))continue;
+  if(!originalText.has(n))originalText.set(n,n.textContent);
+  n.textContent=translateValue(originalText.get(n));
+ }
+ document.querySelectorAll('input[placeholder]').forEach(el=>{if(!originalPlaceholders.has(el))originalPlaceholders.set(el,el.placeholder);el.placeholder=translateValue(originalPlaceholders.get(el))});
+ document.querySelectorAll('#nav button').forEach(b=>{const x=tabs.find(z=>z[0]===b.dataset.tab);if(x)b.textContent=translateValue(x[1])});
+ const groupEN={home:'Trade Desk',markets:'Charts & Markets',macro:'News & Macro',ai:'System & Research'};document.querySelectorAll('#atlas-primary-nav button').forEach(b=>{b.textContent=currentLang==='en'?groupEN[b.dataset.group]:atlasGroups.find(g=>g[0]===b.dataset.group)[1]});
+}
+const observer=new MutationObserver(changes=>{
+ if(currentLang!=='en')return;
+ for(const change of changes){
+  if(change.type==='childList'){
+   for(const child of change.addedNodes){
+    if(child.nodeType===Node.TEXT_NODE){if(child.parentElement?.closest('#atlas-ui-status'))continue;if(!originalText.has(child))originalText.set(child,child.textContent);const translated=translateValue(originalText.get(child));if(child.textContent!==translated)child.textContent=translated}
+    else if(child.nodeType===Node.ELEMENT_NODE&&!child.closest('script,style,#atlas-ui-status')){const walker=document.createTreeWalker(child,NodeFilter.SHOW_TEXT);while(walker.nextNode()){const n=walker.currentNode;if(n.parentElement?.closest('#atlas-ui-status'))continue;if(!originalText.has(n))originalText.set(n,n.textContent);const v=translateValue(originalText.get(n));if(n.textContent!==v)n.textContent=v}}
+   }
+  }
+  if(change.type==='characterData'){const n=change.target;if(n.parentElement?.closest('script,style,#atlas-ui-status'))continue;const v=translateValue(n.textContent);if(v!==n.textContent){originalText.set(n,n.textContent);n.textContent=v}}
+ }
+});
+observer.observe(document.body,{subtree:true,childList:true,characterData:true});
+function setLang(lang,persist=true){currentLang=lang==='en'?'en':'fa';$('language').value=currentLang;try{localStorage.setItem('atlas_language',currentLang)}catch{}translateUI();load();}
+$('language').onchange=()=>setLang($('language').value);
+try{setLang(localStorage.getItem('atlas_language')||'fa',false)}catch{setLang('fa',false)}
+async function loadReport(){
+ const cycle=$('reportCycle').value,el=$('reportDetails');el.replaceChildren(node('div',currentLang==='en'?'Loading report…':'در حال دریافت گزارش…'));
+ try{
+  const r=await window.atlasDeskPublic('/api/reports?cycle='+encodeURIComponent(cycle),{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);
+  const d=await r.json();el.replaceChildren(node('div',(currentLang==='en'?'JEV snapshot report: ':'گزارش پژوهشی JEV: ')+fmt(d.generated_at)),node('p',d.summary||'داده گزارش موجود نیست','muted'),node('small','SNAPSHOT_VIEW · not a verified historical production run'));
+  if(d.disclaimer)el.append(node('p',currentLang==='en'?'Showing snapshots near this cycle, not a complete original report.':'این‌ها رکوردهای تحلیلی نزدیک به زمان چرخه هستند، نه متن کامل گزارش اصلی.','warn'));
+  const list=node('div','');el.append(list);if(!d.rows?.length){list.append(node('p',currentLang==='en'?'No stored report rows found for this run.':'رکورد تحلیلی مرتبط با این اجرا یافت نشد.','empty'));return}
+  for(const x of d.rows){const row=node('div','','row');row.append(node('span',x.symbol+' · '+(x.direction||'—')+' · '+(x.decision_state||'—')),node('span','RSI '+num(x.rsi)+' · EMA200 '+num(x.ema200)+' · '+num(x.price),'tag'));list.append(row)}
+ }catch(e){el.replaceChildren(node('p',(currentLang==='en'?'Report error: ':'خطای گزارش: ')+String(e.message),'warn'))}
+}
+$('reportLoad').onclick=loadReport;$('reportCycle').onchange=loadReport;loadReport();
+
+let intelligence=null;
+async function loadIntelligence(){
+ const list=$('radarRows');list.replaceChildren(node('div',currentLang==='en'?'Loading risk radar…':'در حال بارگذاری رادار ریسک…'));
+ try{
+  const res=await window.atlasDeskPublic('/api/intelligence',{cache:'no-store'});if(!res.ok)throw Error('HTTP '+res.status);
+  intelligence=await res.json();renderIntelligence();
+ }catch(e){intelligence=null;list.replaceChildren(node('div',(currentLang==='en'?'Radar unavailable: ':'رادار در دسترس نیست: ')+e.message,'warn'));const freshness=$('atlas-radar-freshness');if(freshness)freshness.textContent=currentLang==='en'?'Radar status: unavailable':'وضعیت رادار: در دسترس نیست'}
+}
+function renderIntelligence(){
+ if(!intelligence)return;
+ const radarData=Array.isArray(intelligence.radar)?intelligence.radar:[];
+ const latestMs=Math.max(0,...radarData.map(r=>Date.parse(r.captured_at)).filter(Number.isFinite));
+ const ageHours=latestMs?(Date.now()-latestMs)/3600000:Infinity;
+ const stale=!Number.isFinite(ageHours)||ageHours>6||ageHours<-.0833;
+ let radarInfo=$('atlas-radar-freshness');
+ if(!radarInfo){radarInfo=document.createElement('p');radarInfo.id='atlas-radar-freshness';radarInfo.className='muted';$('radarRows').before(radarInfo)}
+ radarInfo.textContent=(currentLang==='en'?'Radar snapshot: ':'آخرین ثبت رادار: ')+(latestMs?new Intl.DateTimeFormat(currentLang==='en'?'en-GB':'fa-IR',{timeZone:'Asia/Tehran',dateStyle:'short',timeStyle:'short'}).format(new Date(latestMs)):'—')+' | '+(stale?(currentLang==='en'?'STALE / UNVERIFIED':'داده قدیمی یا نامعتبر'):(currentLang==='en'?'recent snapshot (not live signal)':'داده اخیر؛ نه سیگنال لحظه‌ای'));
+ radarInfo.style.color=stale?'#ffcc8b':'#a4b7d2';
+ const rows=radarData.filter(r=>$('radarFilter').value==='all'||r.alert_level===$('radarFilter').value);
+ if(!rows.length){$('radarRows').replaceChildren(node('p',currentLang==='en'?'No observations for this filter':'برای این فیلتر مشاهده‌ای موجود نیست','muted'))}else renderRows('radarRows',rows.slice(0,100),r=>[r.symbol+' · '+r.market+' · '+r.alert_level+' · '+r.risk_score+'/100'+(stale?' · STALE':''),r.regime+' | '+(r.rsi!=null?'RSI '+num(r.rsi)+' | ATR% '+num(r.atr_pct):'Observed change '+num(r.observed_change_pct)+'%')+' | '+fmt(r.captured_at)]);
+ const o=intelligence.oos||{};
+ $('auditStats').replaceChildren(node('div',currentLang==='en'?'Historical research (not production trades)':'پژوهش تاریخی (نه معاملات واقعی یا سیگنال‌های ارسالی)'));
+ $('desk-jev-oos').textContent='OOS: '+(o.status||'AWAITING_EVIDENCE')+' · '+(o.reason||'');
+ if(o.trades!=null)$('auditStats').append(node('p','Trades: '+o.trades+' | Win rate: '+(o.win_rate==null?'—':(100*o.win_rate).toFixed(2)+'%')+' | Net R: '+num(o.net_r)+' | MaxDD R: '+num(o.max_dd_r)+' | Funding: '+(o.funding_empirical?'Empirical':'Unverified / scenario')));
+ $('auditRows').replaceChildren(node('p',currentLang==='en'?'Production signal outcomes unavailable; historical research is separate.':'نتیجه سیگنال‌های عملیاتی تأیید نشده؛ بک‌تست تاریخی مستقل است.','muted'));
+ translateUI();
+}
+$('radarFilter').onchange=renderIntelligence;$('radarRefresh').onclick=loadIntelligence;loadIntelligence();
+
+let futuresSignals=[],futuresResearch=[];
+function clearPaperLevels(){for(const id of ['fEntry','fSl','fTp1','fTp2','fSide'])$(id).value='';$('fResult').textContent='';$('fPaper').disabled=true;}
+function researchGeometry(x){const values=[x.entry,x.sl,x.tp1,x.tp2];if(!values.every(v=>typeof v==='number'&&Number.isFinite(v)&&v>0))return false;const {entry,sl,tp1,tp2,side}=x;const age=Date.now()-Date.parse(x.candle_closed_at||x.updated_at||x.asof||'');return Number.isFinite(age)&&age>=-300000&&age<=5*3600000&&(side==='LONG'?sl<entry&&entry<tp1&&tp1<tp2:side==='SHORT'?tp2<tp1&&tp1<entry&&entry<sl:false)&&Math.abs(tp2-entry)/Math.abs(entry-sl)>=2;}
+function selectPaperResearch(symbol){clearPaperLevels();const x=futuresResearch.find(r=>r.symbol===symbol);if(!x||!researchGeometry(x)){$('fSetupStatus').textContent=currentLang==='en'?'WAIT: no fresh research setup; levels cleared.':'WAIT — ستاپ پژوهشی تازه و معتبر موجود نیست؛ سطوح پاک شدند.';return false}for(const [id,val] of Object.entries({fSide:x.side,fEntry:x.entry,fSl:x.sl,fTp1:x.tp1,fTp2:x.tp2}))$(id).value=val;$('fSetupStatus').textContent='RESEARCH_ONLY · '+x.source+' · '+fmt(x.candle_closed_at||x.updated_at)+' | '+(currentLang==='en'?'Not a confirmed signal':'ستاپ پژوهشی، نه سیگنال تأییدشده');paperCalc();return true;}
+function openPaperChart(symbol){if(!/^[A-Z0-9]{2,20}$/.test(symbol))return;const a=futuresResearch.find(x=>x.symbol===symbol);const venue=({OKX_SWAP:'OKX',BYBIT_LINEAR:'BYBIT',BINANCE_FAPI:'BINANCE'})[a?.source];if(venue)tvWidget('paperChart',venue+':'+symbol+'USDT.P','240');else $('paperChart').replaceChildren(node('p','Venue unavailable','muted'));}
 window.atlasSelectPaperResearch=async symbol=>{await loadFutures();if([...$('fSymbol').options].some(o=>o.value===symbol)){$('fSymbol').value=symbol;const valid=selectPaperResearch(symbol);openPaperChart(symbol);return valid}return false};
 let futuresPending=null;
 function loadFutures(){if(!futuresPending)futuresPending=loadFuturesData().finally(()=>{futuresPending=null});return futuresPending;}
