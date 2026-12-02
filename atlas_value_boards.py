@@ -135,13 +135,17 @@ def main():
    print("::warning::",coin,type(e).__name__,str(e)[:120]);crypto.append((coin,None))
  render("ATLAS | Iran assets — observed 30-day returns",iran,output/"atlas_iran_value.png")
  render("ATLAS | Crypto — observed 30-day returns",crypto,output/"atlas_crypto_value.png")
- report={"as_of_utc":datetime.datetime.now(datetime.timezone.utc).isoformat(),"iran":iran,"crypto":crypto,"iran_momentum_rank":valuation_rank(iran),"crypto_momentum_rank":valuation_rank(crypto),"iran_scenarios":iran_scenarios,"crypto_scenarios":crypto_scenarios,"forecast_status":"RESEARCH_WALK_FORWARD_AND_VOLATILITY_SCENARIOS_NOT_CALIBRATED","files":["atlas_iran_value.png","atlas_crypto_value.png"]}
+ report={"as_of_utc":datetime.datetime.now(datetime.timezone.utc).isoformat(),"iran":iran,"crypto":crypto,"iran_momentum_rank":valuation_rank(iran),"crypto_momentum_rank":valuation_rank(crypto),"iran_scenarios":iran_scenarios,"crypto_scenarios":crypto_scenarios,"forecast_status":"RESEARCH_WALK_FORWARD_AND_VOLATILITY_SCENARIOS_NOT_CALIBRATED","market_status":{"iran":"AVAILABLE" if any(v is not None for _,v in iran) else "UNAVAILABLE","crypto":"AVAILABLE" if any(v is not None for _,v in crypto) else "UNAVAILABLE"},"files":["atlas_iran_value.png","atlas_crypto_value.png"]}
  (output/"atlas_value_evidence.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
  print(json.dumps(report,ensure_ascii=False))
  if os.getenv("ATLAS_VALUE_SEND_TELEGRAM")=="1":
-  if not any(v is not None for _,v in iran) or not any(v is not None for _,v in crypto):raise RuntimeError("insufficient validated data for both boards: refuse to deliver")
+  if not any(v is not None for _,v in iran+crypto):raise RuntimeError("no validated market data: refuse to deliver")
   token=os.environ["TELEGRAM_TOKEN"];chat=os.environ["TELEGRAM_GROUP_CHAT_ID"]
   for name,caption in (("atlas_iran_value.png","ATLAS Iran | Historical returns only; future valuation needs fundamentals and comparable prices."),("atlas_crypto_value.png","ATLAS Crypto | Historical returns only; not a buy recommendation.")):
+   items=iran if name=="atlas_iran_value.png" else crypto
+   if not any(v is not None for _,v in items):
+    print("::warning:: board unavailable; not delivered:",name)
+    continue
    boundary="ATLASBOUNDARY"
    data=(output/name).read_bytes()
    body=(("--"+boundary+"\r\nContent-Disposition: form-data; name=\"chat_id\"\r\n\r\n"+str(chat)+"\r\n--"+boundary+"\r\nContent-Disposition: form-data; name=\"caption\"\r\n\r\n"+caption+"\r\n--"+boundary+"\r\nContent-Disposition: form-data; name=\"photo\"; filename=\""+name+"\"\r\nContent-Type: image/png\r\n\r\n").encode()+data+("\r\n--"+boundary+"--\r\n").encode())
