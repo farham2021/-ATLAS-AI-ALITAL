@@ -48,8 +48,10 @@ jobs:
 
       - name: Validate generated site
         run: test -s _site/index.html && test -s _site/desk/index.html
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.deploy == true)
+        uses: actions/configure-pages@v5
+      - if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.deploy == true)
+        uses: actions/upload-pages-artifact@v3
         with:
           path: _site
           name: github-pages

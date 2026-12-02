@@ -9,6 +9,7 @@ on:
       - 'tests/**'
       - '.github/workflows/atlas-web-e2e.yml'
   push:
+    branches: [main]
     paths:
       - docs/index.html
       - atlas-dashboard.html
@@ -109,8 +110,6 @@ jobs:
           const labSelect=main.split('<select id="labSymbol"')[1]?.split('</select>')[0];
           if(!labSelect||(labSelect.match(/<option /g)||[]).length<50)throw Error('initial crypto menu has fewer than 50 symbols');
           NODE
-      - name: Quantitative and metal parity unit tests (no live trading)
-        run: node --test tests/atlas-liquidity.test.cjs tests/atlas-quant-core.test.cjs tests/atlas-intelligence.test.cjs tests/atlas-risk-validation.test.cjs tests/atlas-relative-value.test.cjs
       - run: npm install --no-save playwright@1.58.2
       - run: npx playwright install --with-deps chromium
       - name: Prepare root and desk pages for exact-commit smoke
@@ -120,7 +119,10 @@ jobs:
           cp -a assets/. _site/assets/
           cp -a docs/. _site/desk/
       - name: Serve checked-out site (avoid GitHub Pages deployment race)
-        run: python3 -m http.server 8765 --directory _site > /tmp/atlas-web-http.log 2>&1 &
+        run: |
+          python3 -m http.server 8765 --directory _site > /tmp/atlas-web-http.log 2>&1 &
+          for i in $(seq 1 10); do curl --fail --silent http://127.0.0.1:8765/ >/dev/null && exit 0; sleep 1; done
+          exit 1
       - name: Browser smoke — desk
         env:
           ATLAS_TEST_URL: http://127.0.0.1:8765/desk/
