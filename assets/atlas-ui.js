@@ -53,7 +53,7 @@ window.atlasDeskPublic=async(path)=>{
   }
   if(key==="/api/opportunity-lab")return reply({checked_at:s.ts_utc,crypto:{items:[]},iran_stocks:{items:iran.map(x=>({...x,at:x.captured_at}))},fixed_income:{items:[]},relative_value:{items:[]},status:"RESEARCH_ONLY"});
   if(key==="/api/overview"){
-   const mtf=(s.assets||[]).filter(a=>Number.isFinite(a.price)&&Number.isFinite(a.ema200)&&fresh(a.candle_closed_at,5*3600000)).map(a=>({symbol:a.symbol,h4:a.price>a.ema200?"BULLISH":a.price<a.ema200?"BEARISH":"NEUTRAL",timestamp:a.candle_closed_at,source:a.source,market:"PERPETUAL_4H",rsi:a.rsi,ema200:a.ema200}));
+   const mtf=(s.assets||[]).filter(a=>Number.isFinite(a.price)&&Number.isFinite(a.ema200)&&fresh(a.candle_closed_at,5*3600000)).map(a=>({symbol:a.symbol,h4:a.price>a.ema200?"BULLISH":a.price<a.ema200?"BEARISH":"NEUTRAL",h1:a.h1_trend==="UNKNOWN"?null:a.h1_trend,d1:a.d1_trend==="UNKNOWN"?null:a.d1_trend,timestamp:a.candle_closed_at,timeframes:a.timeframes||{},source:a.source,market:"PERPETUAL_4H",rsi:a.rsi,ema200:a.ema200,mtf_aligned:a.mtf_aligned??null,fr_pct:a.fr_pct??null,oi_usd:a.oi_usd??null,crowding:a.crowding||"UNKNOWN"}));
    const deep=(s.reports?.DEEP4H?.rows||[]).map(a=>({...a,asset_group:"PERPETUAL_4H_RESEARCH",confidence:null,decision_state:"RESEARCH_ONLY"}));
    return reply({status:unavailable.length?"DEGRADED":"OK",unavailable_sources:unavailable,checked_at:s.ts_utc,cycles,alerts:[],crypto:spot,iran,iran_status:ir.status,iran_source:ir.source,iran_fx:fx,iran_funds:ir.funds||[],metals:[...metals,...fx],mtf,deep,opportunities:[]});
   }
@@ -97,12 +97,12 @@ function render(data){
  const title=document.createElement("h2");title.textContent="JEV · OKX Perpetual 4H — Research / Paper";
  const note=document.createElement("p");note.className="muted";note.textContent="Closed candles only | "+data.ts_utc+" | "+data.status+" | "+data.assets.length+" / 21 | Historical research: "+(data.oos_baseline?.status||"AWAITING_EVIDENCE")+"; not an executable signal.";
  const table=document.createElement("table"),head=document.createElement("thead"),tr=document.createElement("tr");
- for(const v of ["Symbol","Price","Side","Entry","SL","TP1","TP2","RR (TP2)",...(document.getElementById("jev-status")?["Chart / Calc"]:[])]){const th=document.createElement("th");th.textContent=v;tr.append(th)}head.append(tr);table.append(head);
+ for(const v of ["Symbol","Price","Side","1D","4H","1H","Alignment","Funding %","OI USD","Crowding","Entry","SL","TP1","TP2","RR (TP2)",...(document.getElementById("jev-status")?["Chart / Calc"]:[])]){const th=document.createElement("th");th.textContent=v;tr.append(th)}head.append(tr);table.append(head);
  const body=document.createElement("tbody");
  for(const a of data.assets){
    const row=document.createElement("tr");
    const valid=fresh(a.candle_closed_at,5*3600000)&&["LONG","SHORT"].includes(a.side)&&[a.entry,a.sl,a.tp1,a.tp2,a.rr].every(v=>Number.isFinite(v)&&v>0)&&a.rr>=2;
-   for(const v of [a.symbol,a.price,valid?a.side:"WAIT",...(valid?[a.entry,a.sl,a.tp1,a.tp2,a.rr]:[null,null,null,null,null])]){
+   for(const v of [a.symbol,a.price,valid?a.side:"WAIT",a.d1_trend||"UNKNOWN",a.h4_trend||"UNKNOWN",a.h1_trend||"UNKNOWN",a.mtf_aligned===true?"ALIGNED":a.mtf_aligned===false?"AGAINST":"—",a.fr_pct,a.oi_usd,a.crowding||"UNKNOWN",...(valid?[a.entry,a.sl,a.tp1,a.tp2,a.rr]:[null,null,null,null,null])]){
      const td=document.createElement("td");td.textContent=v==null?"—":typeof v==="number"?String(Number(v.toPrecision(8))):String(v);row.append(td)
    }
    if(document.getElementById("jev-status")){

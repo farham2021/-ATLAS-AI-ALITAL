@@ -375,10 +375,51 @@ def research_fingerprint():
         h.update(path.encode());h.update(Path(path).read_bytes())
     return h.hexdigest()
 
-def derivatives_snapshot(now,read=get):
+def timeframe_observation(symbol, bar, now, read=get):
+    """Same instrument, UTC closed bars, contiguous 250-bar EMA seed; no cross-timeframe lookahead claims."""
+    interval={"1H":3600000,"1Dutc":86400000}[bar]
+    asof=int(now.timestamp()*1000)
+    missing={"status":"UNAVAILABLE","trend":"UNKNOWN","price":None,"ema200":None,"rsi14":None,"closed_at":None,"bars":0,"source":"OKX_SWAP","bar":bar}
+    try:
+        d=read(OKX,{"instId":symbol+"-USDT-SWAP","bar":bar,"limit":260})
+        if d.get("code")!="0":raise ValueError("provider")
+        rows={}
+        for r in d.get("data",[]):
+            if not isinstance(r,list) or len(r)<9 or str(r[8])!="1":continue
+            t=num(r[0]);o,h,l,p,v=map(num,(r[1],r[2],r[3],r[4],r[7]))
+            if t is None or t!=int(t) or t<=0 or t%interval or t+interval>asof or any(x is None for x in (o,h,l,p,v)) or not (0<l<=min(o,p)<=max(o,p)<=h) or v<0:continue
+            row=(int(t),o,h,l,p,v)
+            if int(t) in rows and rows[int(t)]!=row:raise ValueError("conflicting duplicate")
+            rows[int(t)]=row
+        a=sorted(rows.values())[-250:]
+        if len(a)<220 or any(y[0]-x[0]!=interval for x,y in zip(a,a[1:])) or not 0<=asof-(a[-1][0]+interval)<=interval+300000:raise ValueError("stale, insufficient or noncontiguous")
+        closes=[r[4] for r in a];ema=sum(closes[:200])/200
+        for p in closes[200:]:ema+=(p-ema)*2/201
+        delta=[y-x for x,y in zip(closes,closes[1:])]
+        gains=[max(0,x) for x in delta];losses=[max(0,-x) for x in delta]
+        g=sum(gains[:14])/14;l=sum(losses[:14])/14
+        for gain,loss in zip(gains[14:],losses[14:]):g=(13*g+gain)/14;l=(13*l+loss)/14
+        rsi=50 if g==l==0 else 100 if l==0 else 100-100/(1+g/l)
+        p=closes[-1]
+        if not all(math.isfinite(x) for x in (p,ema,rsi)):raise ValueError("nonfinite")
+        return {"status":"OK","trend":"BULLISH" if p>ema else "BEARISH" if p<ema else "NEUTRAL","price":p,"ema200":ema,"rsi14":rsi,"closed_at":iso(dt.datetime.fromtimestamp((a[-1][0]+interval)/1000,UTC)),"bars":len(a),"source":"OKX_SWAP","bar":bar}
+    except Exception as exc:return {**missing,"reason":type(exc).__name__}
+
+def add_market_context(row,daily,hourly,deriv):
+    """Enrich only, without promoting or altering the canonical 4H strategy."""
+    side=row["side"];d1=daily["trend"];h4="BULLISH" if row["price"]>row["ema200"] else "BEARISH" if row["price"]<row["ema200"] else "NEUTRAL"
+    aligned=None if side=="WAIT" or daily["status"]!="OK" else ((side=="LONG" and d1=="BULLISH") or (side=="SHORT" and d1=="BEARISH"))
+    row.update(d1_trend=d1,h4_trend=h4,h1_trend=hourly["trend"],mtf_aligned=aligned,
+               timeframes={"1d":daily,"1h":hourly,"4h":{"status":"OK","trend":h4,"closed_at":row["candle_closed_at"],"price":row["price"],"ema200":row["ema200"],"rsi14":row["rsi"],"source":"OKX_SWAP"}},
+               fr_pct=deriv.get("funding_rate_pct"),oi_usd=deriv.get("open_interest_usd"),crowding=deriv.get("crowding","UNKNOWN"),
+               derivatives_status=deriv.get("status","UNAVAILABLE"),funding_observed_at=deriv.get("funding_observed_at"),oi_at=deriv.get("oi_at"),
+               funding_interval_hours=deriv.get("funding_interval_hours"))
+    return row
+
+def derivatives_snapshot(now,read=get,symbols=WATCHLIST):
     """Public OKX current exchange observations; no historical funding or aggregate claims."""
     base="https://www.okx.com/api/v5/public/"
-    symbols=("BTC","ETH","SOL","XRP")
+    symbols=tuple(dict.fromkeys(symbols))
     result={"source":"OKX_SWAP","scope":"EXCHANGE_ONLY","status":"UNAVAILABLE","fetched_at":iso(now),"symbols":{}}
     def fresh_ms(v,age):
         t=num(v)
@@ -390,7 +431,7 @@ def derivatives_snapshot(now,read=get):
     except Exception:oi={}
     def one(symbol):
         inst=symbol+"-USDT-SWAP";x=oi.get(inst,{})
-        row={"instrument":inst,"open_interest_usd":None,"oi_at":None,"funding_rate_pct":None,"funding_at":None,"funding_observed_at":None}
+        row={"instrument":inst,"open_interest_usd":None,"oi_at":None,"funding_rate_pct":None,"funding_at":None,"funding_observed_at":None,"funding_interval_hours":None,"crowding":"UNKNOWN"}
         v=num(x.get("oiUsd"))
         if v is not None and v>0 and fresh_ms(x.get("ts"),300000):
             row.update(open_interest_usd=v,oi_at=iso(dt.datetime.fromtimestamp(float(x["ts"])/1000,UTC)))
@@ -399,13 +440,17 @@ def derivatives_snapshot(now,read=get):
             f=next(r for r in d.get("data",[]) if isinstance(r,dict) and r.get("instId")==inst)
             rate=num(f.get("fundingRate"));at=num(f.get("fundingTime"))
             if d.get("code")=="0" and rate is not None and abs(rate)<=0.1 and at is not None and abs(now.timestamp()*1000-at)<=86400000 and fresh_ms(f.get("ts"),300000):
-                row.update(funding_rate_pct=rate*100,funding_at=iso(dt.datetime.fromtimestamp(at/1000,UTC)),funding_observed_at=iso(dt.datetime.fromtimestamp(float(f["ts"])/1000,UTC)))
+                next_at=num(f.get("nextFundingTime"))
+                interval=(next_at-at)/3600000 if next_at is not None and 0<next_at-at<=24*3600000 else None
+                pct=rate*100
+                # Fixed per-settlement threshold, not calibrated evidence of actual positioning.
+                row.update(funding_rate_pct=pct,funding_at=iso(dt.datetime.fromtimestamp(at/1000,UTC)),funding_observed_at=iso(dt.datetime.fromtimestamp(float(f["ts"])/1000,UTC)),funding_interval_hours=interval,crowding="CROWDED_LONG" if pct>=.03 else "CROWDED_SHORT" if pct<=-.03 else "NEUTRAL")
         except Exception:pass
         row["status"]="OK" if row["open_interest_usd"] is not None and row["funding_rate_pct"] is not None else "PARTIAL" if row["open_interest_usd"] is not None or row["funding_rate_pct"] is not None else "UNAVAILABLE"
         return symbol,row
     with ThreadPoolExecutor(max_workers=4) as pool:result["symbols"]=dict(pool.map(one,symbols))
     good=sum(r["status"]!="UNAVAILABLE" for r in result["symbols"].values())
-    result["status"]="OK" if all(r["status"]=="OK" for r in result["symbols"].values()) else "PARTIAL" if good else "UNAVAILABLE"
+    result["status"]="OK" if symbols and all(r["status"]=="OK" for r in result["symbols"].values()) else "PARTIAL" if good else "UNAVAILABLE"
     return result
 
 def build(now=None,read=get,macro_fn=collect_macro_snapshot,news_fn=news_snapshot,iran_fn=iran_snapshot,oos_path=None):
@@ -445,12 +490,22 @@ def build(now=None,read=get,macro_fn=collect_macro_snapshot,news_fn=news_snapsho
     iran=iran_fn(now)
     if iran["status"]!="OK":errors["iran"]="UNAVAILABLE"
     if iran["fx_status"]!="OK":errors["iran_fx"]="UNAVAILABLE"
-    radar=build_radar_and_reports(assets,metals,iran,now)
     us=us_snapshot(now,read)
     if us["quotes_status"]!="OK":errors["us_quotes"]=us["quotes_status"]
+    # Reuse bulk OI; one funding query per requested contract. Fetch 1D/1H only for valid 4H instruments.
+    context_now=utc_now() if live_clock else now
+    def context(row):
+        return row,timeframe_observation(row["symbol"],"1Dutc",context_now,read),timeframe_observation(row["symbol"],"1H",context_now,read)
+    with ThreadPoolExecutor(max_workers=4) as pool:contexts=list(pool.map(context,assets))
     derivatives=derivatives_snapshot(utc_now() if live_clock else now,read)
     if derivatives["status"]!="OK":errors["derivatives"]=derivatives["status"]
-    return {"schema":VERSION,"derivatives":derivatives,"radar":radar,"reports":radar["cycles"],"iran":iran,"metals":metals,"us":us,"news":news,"liquidity":liquidity,"ts_utc":iso(now),"status":"PARTIAL" if errors else "OK","tokens_used":0,"supabase_reads":0,"market":"PERPETUAL_4H_RESEARCH","assets":assets,"top50":ranking,"macro":macro,"oos_baseline":read_oos(oos_path),"errors":errors}
+    for row,daily,hourly in contexts:
+        add_market_context(row,daily,hourly,derivatives["symbols"].get(row["symbol"],{}))
+        for name,value in (("1d",daily),("1h",hourly)):
+            if value["status"]!="OK":errors["mtf:"+row["symbol"]+":"+name]=value["status"]
+    assets.sort(key=lambda r:(0 if r["side"]!="WAIT" and r["mtf_aligned"] is True else 1 if r["side"]!="WAIT" else 2,r["symbol"]))
+    radar=build_radar_and_reports(assets,metals,iran,now)
+    return {"schema":VERSION,"engine_version":"3.1","derivatives":derivatives,"radar":radar,"reports":radar["cycles"],"iran":iran,"metals":metals,"us":us,"news":news,"liquidity":liquidity,"ts_utc":iso(now),"status":"PARTIAL" if errors else "OK","tokens_used":0,"supabase_reads":0,"market":"PERPETUAL_4H_RESEARCH","assets":assets,"top50":ranking,"macro":macro,"oos_baseline":read_oos(oos_path),"errors":errors}
 
 def encode(state):
     # Store canonical JSON as text to avoid Python/JS number serialization differences.
@@ -537,9 +592,15 @@ def self_test():
             end_sec=int(now.timestamp())//3600*3600
             return {"chart":{"result":[{"meta":{"symbol":ticker,"currency":"USD"},"timestamp":[end_sec-7200,end_sec-3600,end_sec],"indicators":{"quote":[{"close":[100,101,999]}]}}]}}
         if url.endswith("/open-interest"):
-            return {"code":"0","data":[{"instId":s+"-USDT-SWAP","oiUsd":"1000000","ts":str(int(now.timestamp()*1000))} for s in ("BTC","ETH","SOL","XRP")]}
+            return {"code":"0","data":[{"instId":s+"-USDT-SWAP","oiUsd":"1000000","ts":str(int(now.timestamp()*1000))} for s in WATCHLIST]}
         if url.endswith("/funding-rate"):
             return {"code":"0","data":[{"instId":params["instId"],"fundingRate":"0.0001","fundingTime":str(int(now.timestamp()*1000)),"ts":str(int(now.timestamp()*1000))}]}
+        if url==OKX and params.get("bar") in ("1Dutc","1H"):
+            step=86400000 if params["bar"]=="1Dutc" else 3600000
+            e=int(now.timestamp()*1000)//step*step
+            rr=[[str(e-(260-i)*step),str(100+i),str(102+i),str(99+i),str(101+i),"10","10","1000","1"] for i in range(260)]
+            rr.append([str(e),"1","2","1","2","1","1","1","0"])
+            return {"code":"0","data":rr}
         if url==CG:
             return [{"id":f"coin-{i}","symbol":f"C{i}","name":f"Coin {i}","current_price":i+1,"market_cap_rank":i+1,"last_updated":iso(now),"price_change_percentage_24h":0} for i in range(50)]
         return {"code":"0","data":rows}
@@ -562,7 +623,26 @@ def self_test():
     assert s["metals"]["XAUUSD"]["changes"][0]["status"]=="insufficient_history"
     assert s["metals"]["XAUUSD"]["changes"][1]["change_pct"]==0.0
     assert s["metals"]["COPPER"]["latest_price"]==101 and s["metals"]["COPPER"]["proxy"] is True
-    assert s["derivatives"]["status"]=="OK" and s["derivatives"]["symbols"]["BTC"]["funding_rate_pct"]==0.01
+    assert s["derivatives"]["status"]=="OK" and len(s["derivatives"]["symbols"])==len(WATCHLIST) and s["derivatives"]["symbols"]["BTC"]["funding_rate_pct"]==0.01
+    assert s["engine_version"]=="3.1" and all(x["d1_trend"]=="BULLISH" and x["h1_trend"]=="BULLISH" and x["mtf_aligned"] is None for x in s["assets"])
+    assert s["assets"][0]["oi_usd"]==1000000 and s["assets"][0]["crowding"]=="NEUTRAL"
+    daily=timeframe_observation("BTC","1Dutc",now,fixture);hourly=timeframe_observation("BTC","1H",now,fixture)
+    assert daily["closed_at"]==iso(dt.datetime(2026,1,1,tzinfo=UTC)) and daily["price"]==360 and daily["rsi14"]==100
+    def gapped(url,params):
+        payload=fixture(url,params)
+        payload["data"].pop(100)
+        return payload
+    assert timeframe_observation("BTC","1Dutc",now,gapped)["trend"]=="UNKNOWN"
+    assert timeframe_observation("BTC","1H",now,lambda *a: {})["status"]=="UNAVAILABLE"
+    for side,expected in (("LONG",True),("SHORT",False),("WAIT",None)):
+        a=add_market_context({**s["assets"][0],"side":side},daily,hourly,{})
+        assert a["mtf_aligned"] is expected and a["crowding"]=="UNKNOWN" and a["fr_pct"] is None
+    def crowded(url,params):
+        payload=fixture(url,params)
+        if url.endswith("/funding-rate"):payload["data"][0]["fundingRate"]="0.0004"
+        return payload
+    assert derivatives_snapshot(now,crowded,("BTC",))["symbols"]["BTC"]["crowding"]=="CROWDED_LONG"
+    assert derivatives_snapshot(now,lambda *a: {},("BTC",))["symbols"]["BTC"]["crowding"]=="UNKNOWN"
     assert s["tokens_used"]==s["supabase_reads"]==0 and s["oos_baseline"]["status"]=="AWAITING_EVIDENCE"
     assert len(s["radar"]["risk_radar"])>0 and s["reports"]["HOURLY"]["last_run_utc"] is None
     assert s["reports"]["DEEP4H"]["status"]=="SNAPSHOT_VIEW"
