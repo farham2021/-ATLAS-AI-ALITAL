@@ -453,8 +453,23 @@ def validate_snapshot(data, *, now=None, fixture=False):
     if not isinstance(s["us"].get("symbols"),list) or not isinstance(s["macro"].get("events"),list):raise ValueError("missing catalog")
     return s
 
+SITE_STATE_PATHS=("atlas_state.jev.json","desk/atlas_state.jev.json","docs/atlas_state.jev.json")
+
+def replicate_site(base):
+    """Reuse exact validated bytes; never generate or fetch a second market snapshot."""
+    base=Path(base)
+    data=(base/SITE_STATE_PATHS[0]).read_bytes()
+    validate_snapshot(data)
+    for name in SITE_STATE_PATHS[1:]:
+        dest=base/name
+        dest.parent.mkdir(parents=True,exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=dest.parent,delete=False) as f:
+            f.write(data);tmp=f.name
+        os.replace(tmp,dest)
+    return validate_site(base)
+
 def validate_site(base, *, live=False):
-    """Validate both published paths; no credentials, no Supabase, no raw market downloads."""
+    """Validate all published paths; no credentials, Supabase or market downloads."""
     if live:
         base=base.rstrip("/")
         def load(name):
@@ -462,10 +477,12 @@ def validate_site(base, *, live=False):
             with urllib.request.urlopen(req,timeout=20) as res:return res.read(2_000_001)
     else:
         def load(name):return (Path(base)/name).read_bytes()
-    first=load("atlas_state.jev.json");second=load("desk/atlas_state.jev.json")
+    first=load(SITE_STATE_PATHS[0])
     s=validate_snapshot(first)
-    validate_snapshot(second)
-    if first!=second:raise ValueError("published snapshot copies differ")
+    for name in SITE_STATE_PATHS[1:]:
+        other=load(name)
+        validate_snapshot(other)
+        if first!=other:raise ValueError("published snapshot copies differ: "+name)
     print("JEV SHA/schema/paths PASS | status:",s["status"],"| errors:",json.dumps(s["errors"],ensure_ascii=False),"| Iran:",len(s["iran"]["items"]),"| OOS:",s["oos_baseline"].get("status"))
     return s
 
@@ -519,9 +536,11 @@ def main():
     p.add_argument("--self-test",action="store_true")
     p.add_argument("--oos-dir",default=None)
     p.add_argument("--validate-site",default=None)
+    p.add_argument("--replicate-site",default=None)
     p.add_argument("--validate-live",default=None)
     args=p.parse_args()
-    if args.validate_site:validate_site(args.validate_site)
+    if args.replicate_site:replicate_site(args.replicate_site)
+    elif args.validate_site:validate_site(args.validate_site)
     elif args.validate_live:validate_site(args.validate_live,live=True)
     elif args.self_test:self_test()
     else:
