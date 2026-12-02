@@ -51,8 +51,9 @@ function apply(s){
  for(const [id,val] of Object.entries({fSymbol:s.symbol,fSide:s.side,fEntry:s.entry,fSl:s.sl,fTp1:s.tp1,fTp2:s.tp2,fLeverage:s.leverage})){
   const el=$(id);if(!el)continue;
   if(el.tagName==='SELECT'&&![...el.options].some(o=>o.value===String(val))){const op=document.createElement('option');op.value=String(val);op.textContent=String(val);el.append(op)}
-  el.value=String(val);el.dispatchEvent(new Event('change',{bubbles:true}));
+  el.value=String(val);
  }
+ $('fSetupStatus').textContent='MANUAL LOCAL SCENARIO — not JEV verified';
  $('fCalc')?.click();
  $('fResult')?.scrollIntoView({behavior:'smooth',block:'center'});
 }
