@@ -10,8 +10,13 @@ on:
       - atlas_coinglass_snapshot.py
       - assets/atlas-coinglass-widget.js
       - '.github/workflows/atlas-web-pages.yml'
-      - '.github/workflows/publish-atlas-dashboard.yml'
   workflow_dispatch:
+    inputs:
+      deploy:
+        description: 'Publish Pages (uncheck for build-only validation)'
+        type: boolean
+        required: true
+        default: true
 permissions:
   contents: read
   actions: read
@@ -41,12 +46,15 @@ jobs:
           COINGLASS_API_KEY: ${{ secrets.COINGLASS_API_KEY }}
         run: python atlas_coinglass_snapshot.py _site/coinglass_snapshot.json
 
+      - name: Validate generated site
+        run: test -s _site/index.html && test -s _site/desk/index.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
           name: github-pages
   deploy:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.deploy == true)
     needs: build
     runs-on: ubuntu-latest
     environment:
