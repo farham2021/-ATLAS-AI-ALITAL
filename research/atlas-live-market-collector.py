@@ -51,9 +51,9 @@ for sym,c in valid.items():
     cp=cmc_quotes.get(sym)
     divergence=abs(cp/p-1)*100 if cp else None
     snapshots.append({"captured_at":stamp,"symbol":sym,"asset":c.get("id"),"price":p,"value":p,
-        "payload":{"source":"coingecko","research_only":True,"currency":"USD","rank":c.get("market_cap_rank"),
+        "payload":{"source":"coingecko","research_only":True,"currency":"USD","rank":c.get("market_cap_rank"),"market_cap_rank":c.get("market_cap_rank"),
         "volume_24h":c.get("total_volume"),"change_1h_pct":c.get("price_change_percentage_1h_in_currency"),
-        "change_24h_pct":c.get("price_change_percentage_24h_in_currency"),"provider_updated_at":c.get("last_updated"),
+        "change_24h_pct":c.get("price_change_percentage_24h_in_currency"),"provider_updated_at":c.get("last_updated"),"provider_last_updated":c.get("last_updated"),
         "cmc_price_usd":cp,"cmc_divergence_pct":divergence,
         "cross_source_disagreement":divergence is not None and divergence>5}})
 # Preserve provider provenance; historical OHLCV is backfilled separately.
