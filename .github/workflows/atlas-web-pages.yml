@@ -1,8 +1,17 @@
 name: ATLAS Web Pages
 on:
+  schedule:
+    - cron: '5 */4 * * *'
+  pull_request:
+    paths:
+      - 'atlas_core.py'
+      - 'assets/atlas-ui.js'
+      - 'atlas-dashboard.html'
+      - '.github/workflows/atlas-web-pages.yml'
   push:
     branches: [main]
     paths:
+      - 'atlas_core.py'
       - 'docs/**'
       - 'assets/**'
       - 'atlas-dashboard.html'
@@ -39,24 +48,33 @@ jobs:
           cp -a assets/. _site/assets/
           cp -a docs/. _site/desk/
           printf '%s\n' '<!doctype html><title>ATLAS</title><a href="./">ATLAS Dashboard</a>' > _site/404.html
-      - name: Generate fail-closed Kalshi event snapshot
-        run: python atlas_macro_events.py --output _site/macro_events.json
+      - name: Offline JEV contract checks
+        run: |
+          python -m py_compile atlas_core.py
+          python atlas_core.py --self-test
+          node --check assets/atlas-ui.js
+      - name: Generate public JEV snapshot (no database or LLM)
+        if: github.event_name != 'pull_request'
+        env:
+          COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
+        run: python atlas_core.py --output _site/atlas_state.jev.json
       - name: Generate fail-closed CoinGlass derivatives snapshot
+        if: github.event_name != 'pull_request'
         env:
           COINGLASS_API_KEY: ${{ secrets.COINGLASS_API_KEY }}
         run: python atlas_coinglass_snapshot.py _site/coinglass_snapshot.json
 
       - name: Validate generated site
         run: test -s _site/index.html && test -s _site/desk/index.html
-      - if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.deploy == true)
+      - if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.deploy == true)
         uses: actions/configure-pages@v5
-      - if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.deploy == true)
+      - if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.deploy == true)
         uses: actions/upload-pages-artifact@v3
         with:
           path: _site
           name: github-pages
   deploy:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.deploy == true)
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.deploy == true)
     needs: build
     runs-on: ubuntu-latest
     environment:

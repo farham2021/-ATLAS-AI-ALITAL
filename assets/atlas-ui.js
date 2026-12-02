@@ -1,3 +1,92 @@
+/* ATLAS public JEV transport; verified same-origin snapshot, no LLM or DB. */
+(()=>{
+"use strict";
+const src=document.currentScript?.src;
+const stateUrl=new URL("../atlas_state.jev.json",src||location.href);
+let pending=null, checked=0;
+function fresh(t,ms){const age=Date.now()-Date.parse(t);return Number.isFinite(age)&&age>=-300000&&age<=ms}
+async function state(){
+ if(pending&&Date.now()-checked<60000)return pending;
+ checked=Date.now();
+ pending=(async()=>{
+   const r=await fetch(stateUrl,{cache:"no-cache",signal:AbortSignal.timeout(10000)});
+   if(!r.ok)throw Error("JEV HTTP "+r.status);
+   const env=await r.json();
+   if(env.schema!=="ATLAS_JEV_V3"||typeof env.payload!=="string"||env.payload.length>1000000||!crypto.subtle)throw Error("JEV envelope");
+   const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(env.payload));
+   const hash=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,"0")).join("");
+   if(hash!==env.sha256)throw Error("JEV hash");
+   const data=JSON.parse(env.payload);
+   if(data.schema!=="ATLAS_JEV_V3"||!fresh(data.ts_utc,5*3600000))throw Error("JEV stale");
+   return data;
+ })();
+ try{return await pending}catch(e){pending=null;throw e}
+}
+window.atlasJevState=state;
+// Explicit opt-in only: public spot ranking. Never intercept private or account calls.
+window.atlasJevTop50=async()=>{
+ const data=await state();
+ if(!data.top50||!Array.isArray(data.top50.items)||data.top50.items.length!==50)throw Error("JEV top50 unavailable");
+ return data.top50;
+};
+function render(data){
+ const panel=document.getElementById("atlas-jev-perp");if(!panel)return;
+ const title=document.createElement("h2");title.textContent="JEV · OKX Perpetual 4H — Research / Paper";
+ const note=document.createElement("p");note.className="muted";note.textContent="Closed candles only | "+data.ts_utc+" | "+data.status+" | "+data.assets.length+" / 21 | OOS not included; not an executable signal.";
+ const table=document.createElement("table"),head=document.createElement("thead"),tr=document.createElement("tr");
+ for(const v of ["Symbol","Price","Side","Entry","SL","TP1","TP2","RR (TP2)"]){const th=document.createElement("th");th.textContent=v;tr.append(th)}head.append(tr);table.append(head);
+ const body=document.createElement("tbody");
+ for(const a of data.assets){
+   const row=document.createElement("tr");
+   const valid=fresh(a.candle_closed_at,5*3600000)&&["LONG","SHORT"].includes(a.side)&&[a.entry,a.sl,a.tp1,a.tp2,a.rr].every(v=>Number.isFinite(v)&&v>0)&&a.rr>=2;
+   for(const v of [a.symbol,a.price,valid?a.side:"WAIT",...(valid?[a.entry,a.sl,a.tp1,a.tp2,a.rr]:[null,null,null,null,null])]){
+     const td=document.createElement("td");td.textContent=v==null?"—":typeof v==="number"?String(Number(v.toPrecision(8))):String(v);row.append(td)
+   }
+   body.append(row);
+ }
+ table.append(body);const wrap=document.createElement("div");wrap.style.overflowX="auto";wrap.append(table);
+ panel.replaceChildren(title,note,wrap);
+}
+document.addEventListener("DOMContentLoaded",()=>{const p=document.getElementById("atlas-jev-perp");if(p)state().then(render).catch(()=>{p.textContent="JEV: verified snapshot unavailable / داده معتبر در دسترس نیست";})});
+})();
+
+;
+/* ATLAS asset bridge v2 — UI only, no orders or invented trade levels. */
+(()=>{'use strict';
+const $=id=>document.getElementById(id);
+const finite=x=>x!==null&&x!==undefined&&x!==''&&Number.isFinite(Number(x))&&Number(x)>0;
+const symbolOf=x=>String(x.symbol||'').trim().toUpperCase();
+const allowed=s=>/^[A-Z0-9]{2,18}$/.test(s);
+const show=(id)=>{const node=$(id);if(!node)return;location.hash=id;node.scrollIntoView({behavior:'smooth',block:'start'});};
+window.addEventListener('atlas:selectAsset',event=>{
+ const x=event.detail||{},symbol=symbolOf(x);if(!allowed(symbol))return;
+ const chart=$('chart-symbol');
+ if(chart){if(![...chart.options].some(o=>o.value===symbol))chart.add(new Option(symbol,symbol));chart.value=symbol;$('chart-open')?.click();}
+ const quant=$('symbol');if(quant&&[...quant.options].some(o=>o.value===symbol))quant.value=symbol;
+ const discipline=$('discipline-symbol');if(discipline)discipline.value=symbol;
+ const direction=String(x.direction||x.side||'').toUpperCase();
+ const decision=String(x.decision||'').toUpperCase();
+ const validDecision=['BUY','ACCUMULATE','HOLD','REDUCE','SELL','LONG','SHORT'].includes(decision);
+ const valid=validDecision&&['LONG','SHORT'].includes(direction)&&finite(x.entry)&&finite(x.sl)&&finite(x.tp1)&&
+ (direction==='LONG'?Number(x.sl)<Number(x.entry)&&Number(x.tp1)>Number(x.entry):Number(x.sl)>Number(x.entry)&&Number(x.tp1)<Number(x.entry))&&
+ x.stale!==true&&x.status!=='STALE';
+ const notice=$('atlas-bridge-status');
+ if(valid){
+  $('entry').value=x.entry;$('sl').value=x.sl;$('tp').value=x.tp1;$('side').value=direction;
+  $('size-btn')?.click();if(notice)notice.textContent=symbol+' · ستاپ دریافت شد؛ حجم صرفاً محاسباتی است و سفارش ارسال نشده است.';
+  show('position-panel');
+ }else{
+  for(const id of ['entry','sl','tp'])if($(id))$(id).value='';
+  if($('size-result'))$('size-result').textContent='برای '+symbol+' ستاپ معتبر و کامل وجود ندارد؛ محاسبه حجم انجام نشد.';
+  if(notice)notice.textContent=symbol+' · فقط نمودار؛ Entry و SL معتبر موجود نیست.';
+  show('chart-panel');
+ }
+});
+document.addEventListener('DOMContentLoaded',()=>{
+ const host=$('position-panel');if(host&&!$('atlas-bridge-status')){const p=document.createElement('p');p.id='atlas-bridge-status';p.className='muted';p.setAttribute('aria-live','polite');p.textContent='یک نماد را از جدول انتخاب کنید.';host.insertBefore(p,host.firstElementChild?.nextSibling||null);}
+});
+})();
+;
 (() => {
   "use strict";
 
@@ -131,11 +220,7 @@
 
   async function load() {
     try {
-      const url = new URL(dataUrl);
-      url.searchParams.set("_", String(Date.now()));
-      const response = await fetch(url, { cache: "no-store" });
-      if (!response.ok) throw new Error("HTTP_" + response.status);
-      const payload = await response.json();
+      const payload = (await window.atlasJevState()).macro;
       render(payload);
     } catch (_) {
       message("دریافت دادهٔ رویدادهای کلان ناموفق است؛ عددی نمایش داده نمی‌شود.",
