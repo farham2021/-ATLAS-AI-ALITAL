@@ -41,7 +41,7 @@ async function checkHealth(){
  state.healthPending=true;
  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),12000);
  try{
-  const response=await fetch(BASE+'/api/status',{cache:'no-store',signal:ctl.signal});
+  const response=await window.atlasDeskPublic('/api/status',{cache:'no-store',signal:ctl.signal});
   if(!response.ok)throw Error('status HTTP '+response.status);
   const data=await response.json();state.api=data.status==='DEGRADED'?'degraded':'ok';state.cycles=data.status==='DEGRADED'?'warn':evaluateCycles(data.cycles);
  }catch(_){state.api='bad';state.cycles='unknown'}

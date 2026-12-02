@@ -59,20 +59,18 @@ function apply(s){
 async function official(){
  const list=$('atlasLiveSetupsList');
  try{
-  const response=await fetch('https://onnyytvtfcvlzkagijzz.supabase.co/functions/v1/atlas-futures-v2-public',{cache:'no-store'});
-  if(!response.ok)throw Error('official endpoint unavailable');
-  const payload=await response.json();
-  const arr=Array.isArray(payload)?payload:(payload.signals||payload.futures_signals||payload.setups||[]);
+  const state=await window.atlasJevState();
+  const arr=(state.assets||[]).map(x=>({...x,signal_at:x.candle_closed_at}));
   const recent=arr.filter(x=>x&&['LONG','SHORT'].includes(String(x.side||'').toUpperCase())&&x.entry&&x.sl&&x.tp1&&x.tp2&&x.signal_at&&Date.now()-Date.parse(x.signal_at)<21600000).slice(0,5);
   if(!recent.length)throw Error('No current official signals');
   list.replaceChildren();
   for(const s of recent){
    const card=document.createElement('div');card.className='row';card.style.cssText='display:flex;gap:10px;flex-wrap:wrap;margin:8px 0';
-   const label=document.createElement('span');label.textContent='سرور ATLAS | '+String(s.symbol)+' '+String(s.side)+' | Entry '+s.entry+' | SL '+s.sl+' | TP1 '+s.tp1+' | TP2 '+s.tp2;
+   const label=document.createElement('span');label.textContent='JEV research / paper | '+String(s.symbol)+' '+String(s.side)+' | Entry '+s.entry+' | SL '+s.sl+' | TP1 '+s.tp1+' | TP2 '+s.tp2;
    const btn=document.createElement('button');btn.type='button';btn.textContent='ماشین‌حساب Paper';btn.onclick=()=>apply({...s,leverage:Math.min(3,Math.max(1,Number(s.suggested_leverage||s.leverage||1)))});
    card.append(label,btn);list.append(card);
   }
- }catch(_){list.textContent='سیگنال رسمی تازه در دسترس نیست؛ برای بررسی محلی، «اسکن زنده دستی» را انتخاب کنید.'}
+ }catch(_){list.textContent='ستاپ پژوهشی تازه در دسترس نیست؛ برای بررسی محلی، «اسکن زنده دستی» را انتخاب کنید.'}
 }
 let busy=false;
 async function scan(){

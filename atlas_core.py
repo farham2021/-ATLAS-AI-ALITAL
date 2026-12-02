@@ -2,6 +2,8 @@
 Public-only data. Reuse the canonical perpetual and macro calculations.
 """
 import argparse
+import email.utils
+import xml.etree.ElementTree as ET
 import datetime as dt
 import hashlib
 import json
@@ -154,14 +156,91 @@ def metal_history(symbol,now,read=get):
         changes.append({"hours":h,"status":"observed","change_pct":pct,"direction":"up" if pct>.15 else "down" if pct<-.15 else "flat","reference_at":iso(dt.datetime.fromtimestamp(prev[0],UTC))})
     return {"symbol":symbol,"instrument":ticker,"source":"Yahoo Finance / COMEX futures proxy","proxy":True,"latest_price":p,"unit":unit+" (futures proxy; NOT spot)","latest_at":iso(dt.datetime.fromtimestamp(newest,UTC)),"sample_count":len(rows),"coverage_hours":round((newest-rows[0][0])/3600,1),"changes":changes,"stale":stale,"mtf":None,"status":"STALE" if stale else "OK"}
 
+# Public metal contracts; USDT quote is not a cash USD spot quote.
+def okx_metal(symbol,now,read=get):
+    base={"XAUUSD":"XAU","XAGUSD":"XAG"}[symbol]
+    inst=base+"-USDT-SWAP"
+    response=read(OKX,{"instId":inst,"bar":"4H","limit":260})
+    if response.get("code")!="0":raise ValueError("OKX instrument unavailable")
+    now_ms=int(now.timestamp()*1000)
+    raw=[[ *r[:5],r[7]] for r in response.get("data",[]) if len(r)>=9 and str(r[8])=="1"]
+    bars=candles(raw,now_ms)
+    if len(bars)<220 or not 0<=now_ms-(bars[-1][0]+MS)<=MS+300000:raise ValueError("missing or stale metal candles")
+    x=indicators(bars)
+    setup=make_setup(base,"OKX_SWAP",bars,now_ms)
+    latest=bars[-1][0]+MS
+    points={b[0]+MS:b[4] for b in bars}
+    changes=[]
+    for h in (1,4,12,24,168):
+        target=latest-h*3600000
+        if target not in points:
+            changes.append({"hours":h,"status":"insufficient_history"});continue
+        pct=round((x["price"]/points[target]-1)*100,3)
+        changes.append({"hours":h,"status":"observed","change_pct":pct,"direction":"up" if pct>.15 else "down" if pct<-.15 else "flat","reference_at":iso(dt.datetime.fromtimestamp(target/1000,UTC))})
+    decision="WAIT";levels={}
+    if setup:
+        e,sl,t1,t2=(setup[k] for k in ("entry","sl","tp1","tp2"))
+        side=setup["side"];rr=abs(t2-e)/abs(e-sl) if e!=sl else 0
+        if min(e,sl,t1,t2)>0 and rr>=2 and (sl<e<t1<t2 if side=="LONG" else t2<t1<e<sl if side=="SHORT" else False):
+            decision=side;levels={"entry":e,"sl":sl,"tp1":t1,"tp2":t2,"rr":rr}
+    return {"symbol":symbol,"instrument":inst,"source":"OKX perpetual","proxy":True,"latest_price":x["price"],"unit":"USDT/troy oz (perpetual; NOT spot)","latest_at":iso(dt.datetime.fromtimestamp(latest/1000,UTC)),"sample_count":len(bars),"coverage_hours":round((latest-bars[0][0]-MS)/3600000,1),"changes":changes,"stale":False,"mtf":None,"status":"OK","ema200":x["ema200"],"atr14":x["atr14"],"bias":"BULLISH" if x["price"]>x["ema200"] else "BEARISH" if x["price"]<x["ema200"] else "NEUTRAL","decision":decision,"paper_only":True,**levels}
+
+US_GROUPS={"indices":["TVC:SPX","NASDAQ:NDX","TVC:DJI","TVC:VIX","TVC:DXY"],"mega_cap":["NASDAQ:AAPL","NASDAQ:MSFT","NASDAQ:NVDA","NASDAQ:AMZN","NASDAQ:GOOGL","NASDAQ:META","NASDAQ:TSLA","NASDAQ:AVGO","NASDAQ:AMD","NYSE:BRK.B","NYSE:JPM","NYSE:V","NYSE:UNH"],"etfs":["AMEX:SPY","NASDAQ:QQQ","AMEX:DIA","AMEX:IWM","AMEX:GLD","AMEX:SLV","NASDAQ:TLT","AMEX:XLF","AMEX:XLK","AMEX:XLE","AMEX:XLV"],"futures":["CME_MINI:ES1!","CME_MINI:NQ1!","CBOT_MINI:YM1!"]}
+
+def us_catalog():
+    return {"market":"US","source":"TradingView external chart catalog","groups":US_GROUPS,"symbols":[s for group in US_GROUPS.values() for s in group],"mode":"external_chart","quotes_status":"NOT_INCLUDED"}
+
+NEWS_FEEDS={"Cointelegraph":"https://cointelegraph.com/rss","CoinDesk":"https://www.coindesk.com/arc/outboundfeeds/rss/?outputType=xml","Decrypt":"https://decrypt.co/feed"}
+def rss(url):
+    req=urllib.request.Request(url,headers={"User-Agent":"ATLAS-NewsReader/3.0","Accept":"application/rss+xml, application/xml, text/xml"})
+    with urllib.request.urlopen(req,timeout=8) as response:data=response.read(1_000_001)
+    if len(data)>1_000_000:raise ValueError("oversized feed")
+    return ET.fromstring(data)
+def news_snapshot(now,read_rss=rss):
+    items=[];good=[];failed=[];seen=set()
+    for source,url in NEWS_FEEDS.items():
+        try:
+            root=read_rss(url)
+            for item in root.findall(".//item")[:40]:
+                title=(item.findtext("title") or "").strip()[:300]
+                link=(item.findtext("link") or "").strip()
+                try:
+                    parsed=urllib.parse.urlsplit(link)
+                    stamp=email.utils.parsedate_to_datetime(item.findtext("pubDate") or "")
+                    age=(now-stamp).total_seconds()
+                except Exception:continue
+                if not title or parsed.scheme!="https" or not parsed.hostname or parsed.username or link in seen or not -300<=age<=172800:continue
+                seen.add(link);items.append({"title":title,"link":link,"source":source,"published":iso(stamp.astimezone(UTC))})
+            good.append(source)
+        except Exception:failed.append(source)
+    return {"items":sorted(items,key=lambda r:r["published"],reverse=True)[:60],"sources_ok":good,"sources_failed":failed,"degraded":not bool(good),"fetched_at":iso(now)}
+
+def liquidity_snapshot(now,read=get):
+    try:
+        # Fixed public branch: no credentials, no account records.
+        rows=read("https://raw.githubusercontent.com/farham2021/-ATLAS-AI-ALITAL/atlas-market-feed/latest.json",{})
+        if not isinstance(rows,list):raise ValueError("invalid feed")
+        out=[]
+        for r in rows[:200]:
+            if not isinstance(r,dict) or r.get("timeframe") not in ("1h","4h") or not re.fullmatch(r"[A-Z0-9._-]{1,24}",str(r.get("symbol",""))):continue
+            stamp=dt.datetime.fromisoformat(str(r.get("candle_close","")).replace("Z","+00:00"))
+            if not -300<=(now-stamp).total_seconds()<=86400:continue
+            d=r.get("details") or {};v=d.get("vwap") or {}
+            out.append({**{k:r.get(k) for k in ("symbol","venue","timeframe","candle_close","direction","status","quant_score","alert")},"details":{**{k:d.get(k) for k in ("event","action","trigger_level","invalidation","urgency")},"vwap":{"value":num(v.get("value"))}}})
+        return {"status":"OK" if out else "EMPTY","items":out,"source":"ATLAS public market feed"}
+    except Exception:return {"status":"UNAVAILABLE","items":[],"source":"ATLAS public market feed"}
+
 def metal_snapshot(now,read=get):
     rows={}
     for symbol in METAL_FUTURES:
-        try:rows[symbol]=metal_history(symbol,now,read)
-        except Exception as exc:rows[symbol]={"symbol":symbol,"status":"UNAVAILABLE","error":type(exc).__name__}
+        try:
+            rows[symbol]=okx_metal(symbol,now,read) if symbol in ("XAUUSD","XAGUSD") else metal_history(symbol,now,read)
+        except Exception:
+            try:rows[symbol]=metal_history(symbol,now,read)
+            except Exception as exc:rows[symbol]={"symbol":symbol,"status":"UNAVAILABLE","error":type(exc).__name__}
     return rows
 
-def build(now=None,read=get,macro_fn=collect_macro_snapshot):
+def build(now=None,read=get,macro_fn=collect_macro_snapshot,news_fn=news_snapshot):
     now=now or utc_now()
     errors={}
     try:
@@ -190,7 +269,11 @@ def build(now=None,read=get,macro_fn=collect_macro_snapshot):
     metals=metal_snapshot(now,read)
     for symbol,row in metals.items():
         if row["status"]!="OK":errors["metal:"+symbol]=row["status"]
-    return {"schema":VERSION,"metals":metals,"ts_utc":iso(now),"status":"PARTIAL" if errors else "OK","tokens_used":0,"supabase_reads":0,"market":"PERPETUAL_4H_RESEARCH","assets":assets,"top50":ranking,"macro":macro,"oos_baseline":{"status":"NOT_INCLUDED","reason":"Empirical funding and OOS evidence belong to the separate 18-month audited research workflow."},"errors":errors}
+    news=news_fn(now)
+    if news.get("degraded"):errors["news"]="UNAVAILABLE"
+    liquidity=liquidity_snapshot(now,read)
+    if liquidity["status"]!="OK":errors["liquidity"]=liquidity["status"]
+    return {"schema":VERSION,"metals":metals,"us":us_catalog(),"news":news,"liquidity":liquidity,"ts_utc":iso(now),"status":"PARTIAL" if errors else "OK","tokens_used":0,"supabase_reads":0,"market":"PERPETUAL_4H_RESEARCH","assets":assets,"top50":ranking,"macro":macro,"oos_baseline":{"status":"NOT_INCLUDED","reason":"Empirical funding and OOS evidence belong to the separate 18-month audited research workflow."},"errors":errors}
 
 def encode(state):
     # Store canonical JSON as text to avoid Python/JS number serialization differences.
@@ -220,16 +303,18 @@ def self_test():
             return [{"id":f"coin-{i}","symbol":f"C{i}","name":f"Coin {i}","current_price":i+1,"market_cap_rank":i+1,"last_updated":iso(now),"price_change_percentage_24h":0} for i in range(50)]
         return {"code":"0","data":rows}
     with patch("urllib.request.urlopen",side_effect=AssertionError("network forbidden in self-test")):
-        s=build(now,fixture,lambda:{"status":"OK","fetched_at_utc":iso(now),"events":[]})
+        s=build(now,fixture,lambda:{"status":"OK","fetched_at_utc":iso(now),"events":[]},lambda now:{"items":[],"sources_ok":["fixture"],"degraded":False})
     assert len(s["top50"]["items"])==50 and len(s["assets"])==len(WATCHLIST)
     assert all(x["side"]=="WAIT" and x["entry"] is None for x in s["assets"])
-    assert s["metals"]["XAUUSD"]["latest_price"]==101 and s["metals"]["XAUUSD"]["proxy"] is True
-    assert s["metals"]["XAUUSD"]["changes"][0]["change_pct"]==1.0
+    assert s["metals"]["XAUUSD"]["latest_price"]==100 and s["metals"]["XAUUSD"]["instrument"]=="XAU-USDT-SWAP"
+    assert s["metals"]["XAUUSD"]["changes"][0]["status"]=="insufficient_history"
+    assert s["metals"]["XAUUSD"]["changes"][1]["change_pct"]==0.0
+    assert s["metals"]["COPPER"]["latest_price"]==101 and s["metals"]["COPPER"]["proxy"] is True
     assert s["tokens_used"]==s["supabase_reads"]==0 and s["oos_baseline"]["status"]=="NOT_INCLUDED"
     assert hashlib.sha256(encode(s)["payload"].encode()).hexdigest()==encode(s)["sha256"]
     with tempfile.TemporaryDirectory() as d:
         p=Path(d)/"state.json";emit(p,s);assert json.loads(p.read_text())==encode(s)
-    bad=build(now,lambda *a,**k: {},lambda:{"status":"UNAVAILABLE","events":[]})
+    bad=build(now,lambda *a,**k: {},lambda:{"status":"UNAVAILABLE","events":[]},lambda now:{"items":[],"degraded":True})
     assert bad["status"]=="PARTIAL" and bad["top50"] is None and not bad["assets"]
     print("JEV offline contracts PASS")
 

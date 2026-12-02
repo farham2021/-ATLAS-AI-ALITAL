@@ -23,6 +23,37 @@ async function state(){
  try{return await pending}catch(e){pending=null;throw e}
 }
 window.atlasJevState=state;
+// Explicit same-origin public-data adapter for Market Desk; never forwards an unknown path.
+window.atlasDeskPublic=async(path)=>{
+ const url=new URL(path,"https://atlas.invalid"), key=url.pathname;
+ const reply=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:{"Content-Type":"application/json"}});
+ const missing=(reason)=>reply({status:"UNAVAILABLE",error:reason},503);
+ try{
+  const s=await state();
+  const spot=(s.top50?.items||[]).map(x=>({symbol:x.symbol,price:x.price_usd,captured_at:x.price_at,source:"CoinGecko"}));
+  const metals=Object.values(s.metals||{}).filter(x=>["OK","STALE"].includes(x.status)).map(x=>({symbol:x.symbol,price:x.latest_price,unit:x.unit,captured_at:x.latest_at,source:x.source}));
+  const cycles=["HOURLY","DEEP4H","DAILY16","NIGHTLY23"].map(cycle=>({cycle,completed_at:null}));
+  if(key==="/api/overview")return reply({status:"DEGRADED",unavailable_sources:["Iran/FX","production reports","confirmed signals","private data"],checked_at:s.ts_utc,cycles,alerts:[],crypto:spot,iran:[],metals,mtf:[],deep:[],opportunities:[]});
+  if(key==="/api/status")return reply({status:"DEGRADED",checked_at:s.ts_utc,cycles,alerts:[],source:"JEV public snapshot; production status unavailable"});
+  if(key==="/api/metals-analysis")return reply(await window.atlasJevMetal(url.searchParams.get("symbol")||"XAUUSD"));
+  if(key==="/api/us-markets")return s.us?reply(s.us):missing("US catalog unavailable");
+  if(key==="/api/crypto-news"){
+   if(!s.news||s.news.degraded)return missing("news unavailable");
+   const symbol=(url.searchParams.get("symbol")||"").toUpperCase();
+   const aliases={BTC:["bitcoin","btc"],ETH:["ethereum","ether","eth"],SOL:["solana","sol"],XRP:["ripple","xrp"],BNB:["binance","bnb"],DOGE:["dogecoin","doge"],ADA:["cardano","ada"],TRX:["tron","trx"],LINK:["chainlink","link"]};
+   const terms=aliases[symbol]||[symbol.toLowerCase()];
+   const items=(s.news.items||[]).filter(x=>typeof x.title==="string"&&typeof x.link==="string"&&x.link.startsWith("https://")&&(!symbol||terms.some(t=>x.title.toLowerCase().split(/[^a-z0-9]+/).includes(t))));
+   return reply({...s.news,items});
+  }
+  if(key==="/api/futures")return reply({mode:"paper_only",signals:(s.assets||[]).filter(x=>["LONG","SHORT"].includes(x.side)).map(x=>({...x,updated_at:x.candle_closed_at,lifecycle_state:"RESEARCH_ONLY",confidence:null})),warning:"JEV research only; no confirmed production signals"});
+  if(key==="/api/reports")return missing("production report not included in JEV");
+  if(key==="/api/intelligence")return missing("audited risk/performance not included in JEV");
+  if(key==="/api/quant-risk")return missing("risk history not included in JEV");
+  if(key==="/api/iran-relative-value")return missing("verified Iran FX and retail prices not included in JEV");
+  return missing("public route not included in JEV");
+ }catch(e){return missing(String(e.message||e))}
+};
+
 window.atlasJevMetal=async(symbol)=>{
  const data=await state(), row=data.metals?.[symbol];
  if(!row||!["OK","STALE"].includes(row.status)||row.symbol!==symbol||row.proxy!==true||!Number.isFinite(row.latest_price)||row.latest_price<=0)throw Error("JEV metal observations unavailable");
