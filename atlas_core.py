@@ -181,7 +181,7 @@ def perp(symbol,now,read=get):
                 side=setup["side"]
                 valid=(sl<e<t1<t2 if side=="LONG" else t2<t1<e<sl if side=="SHORT" else False)
                 if valid and rr>=2 and min(e,sl,t1,t2)>0:
-                    out.update(side=side,entry=e,sl=sl,tp1=t1,tp2=t2,rr=rr,signal_id=setup["id"],model_version=setup["model_version"])
+                    out.update(side=side,entry=e,sl=sl,tp1=t1,tp2=t2,rr=rr,signal_id=setup["id"] if source=="OKX_SWAP" else hashlib.sha256((setup["id"]+"|"+source).encode()).hexdigest()[:32],model_version=setup["model_version"])
             return out
         except Exception as exc:
             attempts[source]="HTTP_"+str(exc.code) if isinstance(exc,urllib.error.HTTPError) else type(exc).__name__
