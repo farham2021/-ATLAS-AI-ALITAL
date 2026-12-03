@@ -15,6 +15,7 @@ on:
       - 'assets/atlas-ui.js'
       - 'atlas-dashboard.html'
       - 'docs/**'
+      - 'scripts/build_atlas_app.py'
       - '.github/workflows/atlas-web-pages.yml'
   push:
     branches: [main]
@@ -24,6 +25,7 @@ on:
       - 'index.html'
       - 'jev.html'
       - 'docs/**'
+      - 'scripts/build_atlas_app.py'
       - 'assets/**'
       - 'atlas-dashboard.html'
       - 'atlas_macro_events.py'
@@ -102,6 +104,8 @@ jobs:
           cp -a docs/. _site/desk/
           cp -a docs/. _site/docs/
           printf '%s\n' '<!doctype html><title>ATLAS</title><a href="./">ATLAS Dashboard</a>' > _site/404.html
+      - name: Build installable PWA shell and PNG icons
+        run: python scripts/build_atlas_app.py --site _site
       - name: Offline JEV contract checks
         run: |
           python -m py_compile atlas_core.py

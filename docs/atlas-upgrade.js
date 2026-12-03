@@ -1,7 +1,7 @@
 /* ATLAS progressive enhancement: no credentials, no Supabase writes, no simulated health. */
 (()=>{'use strict';
 if(window.__atlasUiUpgradeLoaded)return;window.__atlasUiUpgradeLoaded=true;
-const SYMBOLS=['BTC','ETH','SOL','TON','SUI','LINK','XRP','ADA'];
+const SYMBOLS=['BTC','ETH','SOL','GRAM','SUI','LINK','XRP','ADA'];
 const EXCHANGE='wss://stream.binance.com:9443/stream?streams='+SYMBOLS.map(s=>s.toLowerCase()+'usdt@miniTicker').join('/');
 const state={ws:null,stopped:false,retry:0,lastSeen:0,quotes:new Map(),api:'unknown',cycles:'unknown',feed:'unknown',checkedAt:0,reconnectTimer:null,healthPending:false};
 
@@ -47,7 +47,7 @@ async function checkHealth(){
  }catch(_){state.api='bad';state.cycles='unknown'}
  finally{clearTimeout(timer);state.healthPending=false;state.checkedAt=Date.now();renderStatus()}
 }
-const COINGECKO_IDS={BTC:'bitcoin',ETH:'ethereum',SOL:'solana',TON:'the-open-network',SUI:'sui',LINK:'chainlink',XRP:'ripple',ADA:'cardano'};
+const COINGECKO_IDS={BTC:'bitcoin',ETH:'ethereum',SOL:'solana',GRAM:'the-open-network',SUI:'sui',LINK:'chainlink',XRP:'ripple',ADA:'cardano'};
 let fallbackPending=false,lastFallbackAt=0;
 async function refreshTickerFallback(){
  const now=Date.now();

@@ -20,7 +20,7 @@ const $=id=>document.getElementById(id);
 let busy=false,permission="default",registration=null;
 function notice(s){const el=$("localAlertStatus");if(el)el.textContent=s}
 async function poll(){
- if(busy||document.hidden||!root.AtlasJournal)return;
+ if(busy||document.hidden||!root.AtlasJournal||navigator.onLine===false)return;
  busy=true;
  try{
   const state=await root.atlasJevState(),rules=root.AtlasJournal.load();
@@ -33,6 +33,6 @@ async function poll(){
   notice("پایش صفحه باز · "+new Date().toLocaleTimeString()+" · "+fresh.length+" رویداد جدید | "+(permission==="in-page only"?"اعلان درون صفحه":root.Notification?.permission||"اعلان سیستم پشتیبانی نمی‌شود"));
  }catch(e){notice("پایش محلی ناموجود: "+e.message)}finally{busy=false}
 }
-function start(){if(navigator.serviceWorker)navigator.serviceWorker.register("./atlas-notification-sw.js").then(r=>registration=r).catch(()=>{});const btn=$("enableLocalNotifications");if(btn)btn.onclick=async()=>{try{permission=root.Notification?await Notification.requestPermission():"in-page only";notice("Notification: "+permission)}catch(_){notice("اعلان سیستم پشتیبانی نمی‌شود؛ رویدادها در صفحه ثبت می‌شوند")}await poll()};$("saveAlert")?.addEventListener("click",()=>setTimeout(poll,0));document.addEventListener("visibilitychange",poll);setInterval(poll,60000);poll()}
+function start(){if(navigator.serviceWorker&&!root.Capacitor?.isNativePlatform?.())navigator.serviceWorker.ready.then(r=>registration=r).catch(()=>{});const btn=$("enableLocalNotifications");if(btn)btn.onclick=async()=>{try{permission=root.Notification?await Notification.requestPermission():"in-page only";notice("Notification: "+permission)}catch(_){notice("اعلان سیستم پشتیبانی نمی‌شود؛ رویدادها در صفحه ثبت می‌شوند")}await poll()};$("saveAlert")?.addEventListener("click",()=>setTimeout(poll,0));document.addEventListener("visibilitychange",poll);setInterval(poll,60000);poll()}
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start,{once:true});else start();
 })(typeof window==="object"?window:globalThis);

@@ -1,6 +1,6 @@
 /* ATLAS Quant Risk v3 — read-only, client-side, closed candles, no orders. */
 (()=>{'use strict';
-const $=id=>document.getElementById(id), allowed=new Set(['BTC','ETH','SOL','SUI','BNB','XRP','LINK','TON','ADA','DOGE','AVAX','TRX']);
+const $=id=>document.getElementById(id), allowed=new Set(['BTC','ETH','SOL','SUI','BNB','XRP','LINK','GRAM','ADA','DOGE','AVAX','TRX']);
 const finite=x=>Number.isFinite(x), clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 function indicators(rows){
  const c=rows.map(x=>x.close),h=rows.map(x=>x.high),l=rows.map(x=>x.low),n=c.length;
