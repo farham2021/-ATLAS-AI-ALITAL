@@ -378,7 +378,7 @@ def metal_snapshot(now,read=get):
 
 def brs_exact_quotes(raw,now):
     """Known provider symbols only; exact currency units and vendor time."""
-    mapping={"currency":{"USD":"USD_BRS_QUOTE","EUR":"EUR_IRR","AED":"AED_IRR","TRY":"TRY_IRR","USDT_IRT":"USDT_IRR"},"gold":{"IR_GOLD_18K":"GOLD18","IR_COIN_EMAMI":"COIN_EMAMI","IR_COIN_BAHAR":"COIN_AZADI","IR_COIN_HALF":"COIN_HALF","IR_COIN_QUARTER":"COIN_QUARTER"}}
+    mapping={"currency":{"USD":"USD_BRS_QUOTE","EUR":"EUR_IRR","AED":"AED_IRR","TRY":"TRY_IRR","THB":"THB_IRR","USDT_IRT":"USDT_IRR"},"gold":{"IR_GOLD_18K":"GOLD18","IR_COIN_EMAMI":"COIN_EMAMI","IR_COIN_BAHAR":"COIN_AZADI","IR_COIN_HALF":"COIN_HALF","IR_COIN_QUARTER":"COIN_QUARTER","IR_COIN_1G":"COIN_GERAMI"}}
     out=[];rejected={}
     for section,aliases in mapping.items():
         rows=raw.get(section) if isinstance(raw.get(section),list) else []
@@ -393,6 +393,9 @@ def brs_exact_quotes(raw,now):
             if ts>1e12:ts/=1000
             if not -300<=(now.timestamp()-ts)<=86400:rejected[native]="STALE_VENDOR_TIMESTAMP";continue
             irr=p if unit in ("ریال","irr","rial","rials") else 10*p
+            if native=="USD":
+                label=" ".join(str(r.get(k,"")) for k in ("name","name_en","market_type","description")).lower()
+                if ("آزاد" in label or "free" in label) and not any(x in label for x in ("official","bank","remittance","دولتی","حواله","مبادله")):symbol="USD_IRR"
             out.append({"symbol":symbol,"price":irr,"captured_at":iso(dt.datetime.fromtimestamp(ts,UTC)),"payload":{"unit_canonical":"IRR","provider":"BRSAPI","source_symbol":native,"method":"provider quote; cash/free-market classification unverified" if native=="USD" else "exact BRSAPI market symbol","timestamp_type":"provider time_unix","pct":num(r.get("change_percent"))}})
     return out,rejected
 
@@ -423,19 +426,9 @@ def iran_snapshot(now, provider=None):
         try:
             raw=provider.brs_get("/Market/Gold_Currency.php",retries=1)
             if not isinstance(raw,dict):raise ValueError("invalid FX response")
-            exact,diagnostics=brs_exact_quotes(raw,now)
+            candidates,diagnostics=brs_exact_quotes(raw,now)
             if diagnostics:errors["FX_EXACT_REJECTED"]=diagnostics
-            candidates=exact+provider.brs_gold_currency_rows(raw)
             if not candidates:errors["FX_SCHEMA_FIELDS"]=";".join(k+":"+",".join(sorted({str(f)[:40] for x in raw.get(k,[])[:5] if isinstance(x,dict) for f in x})) for k in ("currency","gold") if isinstance(raw.get(k),list))[:500]
-            usd=provider._brs_pick_iran_usd(raw.get("currency") or [])
-            usdt=provider._brs_usdt_record(raw.get("cryptocurrency") or [])
-            usd_irr=provider._brs_toman_to_irr(usd.get("price"),usd.get("unit")) if usd else None
-            usdt_usd=num(usdt.get("price")) if usdt else None
-            local_usdt=provider._brs_toman_to_irr(usdt.get("price"),usdt.get("unit")) if usdt else None
-            if local_usdt and 10000<local_usdt<100000000:
-                candidates.append({"symbol":"USDT_IRR","price":local_usdt,"captured_at":iso(now),"payload":{"unit_canonical":"IRR","provider":"brsapi_gold_currency","method":"explicit local USDT quote"}})
-            elif usd_irr and 10000<usd_irr<100000000 and usdt_usd and .5<usdt_usd<1.5 and str(usdt.get("unit","")).strip().upper() in ("USD","دلار"):
-                candidates.append({"symbol":"USDT_IRR","price":usd_irr*usdt_usd,"captured_at":iso(now),"payload":{"unit_canonical":"IRR","provider":"brsapi_cross","method":"USDTUSD x USDIRR"}})
             seen=set()
             for r in candidates:
                 p=r.get("payload") or {}; unit=p.get("unit_canonical"); price=num(r.get("price")); sym=r.get("symbol")
@@ -856,7 +849,7 @@ def self_test():
         return {"code":"0","data":rows}
     from types import SimpleNamespace
     raw_tse=[{"symbol":"فولاد","price":2500,"captured_at":iso(now),"value":100,"payload":{"name":"فولاد مبارکه","pct":2}},{"symbol":"طلا","price":5000,"captured_at":iso(now),"payload":{"name":"صندوق طلا","is_fund_hint":True}},{"symbol":"INVALID","price":float("nan")}]
-    fake=SimpleNamespace(BRS="fixture",brs_tse_rows=lambda:raw_tse,tsetmc=lambda:[],brs_get=lambda *a,**k:{},brs_gold_currency_rows=lambda raw:[{"symbol":"USD_IRR","price":1000000,"captured_at":iso(now),"payload":{"unit_canonical":"IRR","provider":"fixture"}},{"symbol":"INVALID","price":123,"payload":{}}],_brs_pick_iran_usd=lambda rows:None,_brs_usdt_record=lambda rows:None)
+    fake=SimpleNamespace(BRS="fixture",brs_tse_rows=lambda:raw_tse,tsetmc=lambda:[],brs_get=lambda *a,**k:{"currency":[{"symbol":"USD","name":"دلار آزاد","price":100000,"unit":"تومان","time_unix":now.timestamp()},{"symbol":"INVALID","price":123}]},brs_gold_currency_rows=lambda raw:[],_brs_pick_iran_usd=lambda rows:None,_brs_usdt_record=lambda rows:None)
     sample=iran_snapshot(now,fake)
     assert len(sample["items"])==2 and sample["items"][0]["price_toman"]==250 and len(sample["funds"])==1 and sample["funds"][0]["nav"] is None
     assert len(sample["fx"])==1 and sample["fx"][0]["price_toman"]==100000
