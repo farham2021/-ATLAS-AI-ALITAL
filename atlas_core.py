@@ -952,6 +952,7 @@ def validate_site(base, *, live=False):
 def self_test():
     iran_intrinsic_self_test()
     tgju_self_test()
+    track_self_test()
     from unittest.mock import patch
     now=dt.datetime(2026,1,1,0,5,tzinfo=UTC)
     end=int(now.timestamp()*1000)//MS*MS
@@ -1034,12 +1035,124 @@ def read_report_receipt(path,now):
         return {k:x[k] for k in ("status","acknowledged_at","snapshot_at","accepted_messages","run_id")}
     except Exception:return {"status":"UNVERIFIED"}
 
+# Prospective paper outcome ledger. No historical reconstruction or real execution claim.
+TRACK_POLICY="4H_OHLC_ENTRY_TP2_SL_V1"
+def load_previous_track(path):
+    if not path:return None
+    env=json.loads(Path(path).read_bytes())
+    raw=env.get("payload")
+    if env.get("schema")!=VERSION or not isinstance(raw,str) or len(raw.encode())>1_000_000 or hashlib.sha256(raw.encode()).hexdigest()!=env.get("sha256"):raise ValueError("previous JEV integrity")
+    s=json.loads(raw)
+    if s.get("schema")!=VERSION:raise ValueError("previous JEV schema")
+    tr=s.get("track_record")
+    if tr is not None and (tr.get("policy")!=TRACK_POLICY or not isinstance(tr.get("entries"),list)):raise ValueError("previous track contract")
+    return tr
+
+def track_bar(item,bar):
+    t,o,h,l,c,v=bar
+    side=item["side"];e,sl,t1,t2=(item[k] for k in ("entry","sl","tp1","tp2"))
+    long=side=="LONG";stop=l<=sl if long else h>=sl;one=h>=t1 if long else l<=t1;target=h>=t2 if long else l<=t2
+    end=iso(dt.datetime.fromtimestamp((t+MS)/1000,UTC))
+    def close(status,r=None,price=None):
+        item.update(status=status,result_r=r,close_price=price,closed_at=end)
+    if item["status"]=="PENDING":
+        if not l<=e<=h:return
+        item.update(status="OPEN",filled_at=end)
+        if stop or one or target:close("AMBIGUOUS_ENTRY_BAR");return
+    elif item["status"]=="OPEN":
+        if (o<=sl if long else o>=sl):
+            close("SL_HIT",round(-abs(o-e)/abs(e-sl),6),o);return
+        if (o>=t2 if long else o<=t2):
+            item["tp1_hit"]=True;close("TP2_HIT",round(abs(t2-e)/abs(e-sl),6),t2);return
+        if stop and target:close("AMBIGUOUS_EXIT_BAR");return
+        if stop:
+            if one and not item.get("tp1_hit"):item["tp1_order_unknown"]=True
+            close("SL_HIT",-1.0,sl);return
+        if one:item["tp1_hit"]=True
+        if target:close("TP2_HIT",round(abs(t2-e)/abs(e-sl),6),t2)
+
+def eligible_track(a):
+    values=[num(a.get(k)) for k in ("entry","sl","tp1","tp2")]
+    if any(v is None or v<=0 for v in values):return False
+    e,sl,t1,t2=values;side=a.get("side")
+    return bool(a.get("paper_only") is True and a.get("mtf_aligned") is True and a.get("source") in PERP_PROVIDERS and a.get("source")!="GATE_USDT" and a.get("instrument")==perp_instrument(a["symbol"],a["source"]) and re.fullmatch(r"[a-f0-9]{32}",str(a.get("signal_id",""))) and (sl<e<t1<t2 if side=="LONG" else t2<t1<e<sl if side=="SHORT" else False) and abs(t2-e)/abs(e-sl)>=2)
+
+def evaluate_track_record(assets,previous,now,read=get):
+    entries=[dict(x) for x in (previous or {}).get("entries",[])]
+    ids={x["id"] for x in entries}
+    if len(ids)!=len(entries):raise ValueError("duplicate persisted signal id")
+    cache={}
+    for x in entries:
+        if x["status"] not in ("PENDING","OPEN"):continue
+        key=(x["symbol"],x["source"])
+        try:
+            if key not in cache:cache[key]=perp_bars(key[0],"4H",now,read,key[1],min_bars=1)
+            bars=cache[key]
+            if not bars:raise ValueError("no bars")
+            cursor=x["next_bar_ms"]
+            if bars[0][0]>cursor:raise ValueError("history gap")
+            x["observation_status"]="OK"
+            for bar in bars:
+                if bar[0]<cursor:continue
+                if bar[0]!=x["next_bar_ms"]:raise ValueError("history gap")
+                if x["status"]=="PENDING" and bar[0]>=x["first_bar_ms"]+6*MS:
+                    x.update(status="EXPIRED_UNFILLED",closed_at=iso(dt.datetime.fromtimestamp(bar[0]/1000,UTC)));break
+                track_bar(x,bar);x["next_bar_ms"]=bar[0]+MS
+                if x["status"] not in ("PENDING","OPEN"):break
+                if x["status"]=="OPEN" and bar[0]>=x["first_bar_ms"]+180*MS:
+                    x.update(status="EXPIRED_OPEN",closed_at=iso(dt.datetime.fromtimestamp((bar[0]+MS)/1000,UTC)));break
+        except Exception:
+            x["observation_status"]="GAP_OR_UNAVAILABLE"
+    active={x["symbol"] for x in entries if x["status"] in ("PENDING","OPEN")}
+    for a in assets:
+        if len(entries)>=1000:break
+        if not eligible_track(a) or a["signal_id"] in ids or a["symbol"] in active:continue
+        try:
+            close=dt.datetime.fromisoformat(a["candle_closed_at"].replace("Z","+00:00"))
+            if not 0<=(now-close).total_seconds()<=14400:continue
+        except (ValueError,TypeError,KeyError,AttributeError):continue
+        first=((int(now.timestamp()*1000)+MS-1)//MS)*MS
+        x={k:a[k] for k in ("symbol","source","instrument","side","entry","sl","tp1","tp2","candle_closed_at")}
+        x.update(id=a["signal_id"],issued_at=iso(now),first_bar_ms=first,next_bar_ms=first,status="PENDING",result_r=None,tp1_hit=False,observation_status="OK")
+        entries.append(x);ids.add(x["id"]);active.add(x["symbol"])
+    closed=[x for x in entries if x["status"] in ("SL_HIT","TP2_HIT") and num(x.get("result_r")) is not None]
+    wins=sum(x["result_r"]>0 for x in closed)
+    return {"policy":TRACK_POLICY,"status":"CAPACITY_REACHED" if len(entries)>=1000 else "PROSPECTIVE_PAPER","started_at":(previous or {}).get("started_at") or iso(now),"total_closed":len(closed),"open_count":sum(x["status"]=="OPEN" for x in entries),"pending_count":sum(x["status"]=="PENDING" for x in entries),"excluded_count":sum(x["status"] not in ("OPEN","PENDING","SL_HIT","TP2_HIT") for x in entries),"gap_count":sum(x.get("observation_status")=="GAP_OR_UNAVAILABLE" for x in entries),"win_rate_pct":round(100*wins/len(closed),2) if closed else None,"net_r":round(sum(x["result_r"] for x in closed),6) if closed else None,"gross_only":True,"entries":entries}
+
+def build_persian_brief(assets,iran,track):
+    def f(v):
+        v=num(v)
+        return "ناموجود" if v is None else format(v,",.6g") if abs(v)<1 else format(v,",.2f")
+    btc=next((x for x in assets if x.get("symbol")=="BTC"),None)
+    trends={"BULLISH":"صعودی","BEARISH":"نزولی","UNKNOWN":"نامشخص"}
+    headline=("بیت‌کوین: "+f(btc.get("price"))+" USDT | روند روزانه: "+trends.get(btc.get("d1_trend"),"نامشخص")+" | RSI چهار ساعته: "+f(btc.get("rsi"))) if btc else "داده معتبر بیت‌کوین در دسترس نیست."
+    active=[a for a in assets if eligible_track(a)]
+    crypto=("ستاپ‌های پژوهشی همسو (نه سفارش واقعی): "+str(len(active))+"\n"+"\n".join(f"{a['symbol']} {a['side']} | ورود {f(a['entry'])} | SL {f(a['sl'])} | TP1 {f(a['tp1'])} | TP2 {f(a['tp2'])}" for a in active[:5])) if active else "WAIT: ستاپ پژوهشی همسو در داده موجود ثبت نشده است."
+    matrix=(iran.get("intrinsic_matrix") or {}).get("rows",[])
+    iran_text="\n".join(f"{r['name_fa']}: بازار {f(r.get('market_toman'))} | مرجع {f(r.get('intrinsic_toman'))} تومان | حباب {f(r.get('bubble_pct'))}%" for r in matrix if r.get("code") in ("GOLD18","EMAMI","SILVER999","COPPER_KG")) or "داده ارزش‌گذاری در دسترس نیست."
+    track_text=f"کارنامه آزمایشی آینده‌نگر: بسته {track['total_closed']} | باز {track['open_count']} | در انتظار ورود {track['pending_count']} | مبهم/منقضی {track['excluded_count']} | نرخ برد {f(track['win_rate_pct'])}% | مجموع ناخالص {f(track['net_r'])}R (بدون کارمزد و لغزش)"
+    return {"headline":headline,"crypto_text":crypto,"iran_text":iran_text,"track_text":track_text}
+
+def track_self_test():
+    item={"side":"LONG","entry":100,"sl":95,"tp1":110,"tp2":115,"status":"PENDING","result_r":None}
+    track_bar(item,(0,100,103,99,102,1));assert item["status"]=="OPEN"
+    track_bar(item,(MS,102,111,101,110,1));assert item["status"]=="OPEN" and item["tp1_hit"]
+    track_bar(item,(2*MS,110,116,109,115,1));assert item["status"]=="TP2_HIT" and item["result_r"]==3
+    ambiguous={"side":"SHORT","entry":100,"sl":105,"tp1":90,"tp2":85,"status":"OPEN"}
+    track_bar(ambiguous,(0,100,106,84,100,1));assert ambiguous["status"]=="AMBIGUOUS_EXIT_BAR" and ambiguous["result_r"] is None
+    pending={"side":"LONG","entry":100,"sl":95,"tp1":110,"tp2":115,"status":"PENDING"}
+    track_bar(pending,(0,101,112,94,105,1));assert pending["status"]=="AMBIGUOUS_ENTRY_BAR"
+    gap={"side":"LONG","entry":100,"sl":95,"tp1":110,"tp2":115,"status":"OPEN"}
+    track_bar(gap,(0,90,94,88,92,1));assert gap["result_r"]==-2
+
+
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--output",default="atlas_state.jev.json")
     p.add_argument("--self-test",action="store_true")
     p.add_argument("--oos-dir",default=None)
     p.add_argument("--report-receipt",default=None)
+    p.add_argument("--previous-state",default=None)
     p.add_argument("--validate-site",default=None)
     p.add_argument("--replicate-site",default=None)
     p.add_argument("--validate-live",default=None)
@@ -1049,7 +1162,11 @@ def main():
     elif args.validate_live:validate_site(args.validate_live,live=True)
     elif args.self_test:self_test()
     else:
-        state=build(oos_path=args.oos_dir);state["telegram_report"]=read_report_receipt(args.report_receipt,utc_now());emit(args.output,state)
+        state=build(oos_path=args.oos_dir);state["telegram_report"]=read_report_receipt(args.report_receipt,utc_now())
+        previous=load_previous_track(args.previous_state)
+        state["track_record"]=evaluate_track_record(state["assets"],previous,utc_now())
+        state["persian_brief"]=build_persian_brief(state["assets"],state["iran"],state["track_record"])
+        emit(args.output,state)
         print("JEV 3.2 coverage:",json.dumps({"perpetual_venues":{v:sum(a["source"]==v for a in state["assets"]) for v in PERP_PROVIDERS},"spot_only":len(state.get("spot_fallback",[])),"fx_sources":{a["symbol"]:a.get("source") for a in state["iran"]["fx"]},"derivatives":state["derivatives"]["status"],"errors":state["errors"]},ensure_ascii=False))
         print("JEV:",state["status"],"perp:",len(state["assets"]),"top50:",state["top50"] is not None,"iran:",len(state["iran"]["items"]),"iran_source:",state["iran"]["source"],"fx:",len(state["iran"]["fx"]),"funds:",len(state["iran"]["funds"]),"iran_errors:",state["iran"]["errors"])
 

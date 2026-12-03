@@ -1,0 +1,43 @@
+name: ATLAS Persian Channel Digest
+on:
+  schedule:
+    - cron: '35 1,5,9,13,17,21 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: atlas-persian-channel-digest
+  cancel-in-progress: false
+jobs:
+  broadcast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch verified public JEV
+        run: curl --fail --silent --show-error --retry 2 --max-time 25 https://farham2021.github.io/atlas-terminal/atlas_state.jev.json -o atlas_state.jev.json
+      - name: Prepare persistent channel ledger and send
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$TELEGRAM_TOKEN" || -z "$TELEGRAM_CHANNEL_ID" ]]; then
+            echo "NOT_CONFIGURED: explicit channel credentials missing"
+            exit 0
+          fi
+          export ATLAS_CHANNEL_LEDGER="$RUNNER_TEMP/atlas-channel-ledger"
+          git config user.name "ATLAS Channel Bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin atlas-channel-ledger >/dev/null; then
+            git fetch origin atlas-channel-ledger
+            git worktree add --detach "$ATLAS_CHANNEL_LEDGER" FETCH_HEAD
+          else
+            rc=$?
+            if [[ "$rc" != "2" ]]; then exit "$rc"; fi
+            git worktree add --detach "$ATLAS_CHANNEL_LEDGER" HEAD
+            git -C "$ATLAS_CHANNEL_LEDGER" switch --orphan atlas-channel-ledger
+            git -C "$ATLAS_CHANNEL_LEDGER" commit --allow-empty -m "Initialize channel digest ledger"
+            git -C "$ATLAS_CHANNEL_LEDGER" push origin HEAD:refs/heads/atlas-channel-ledger
+          fi
+          python atlas_telegram_broadcaster.py

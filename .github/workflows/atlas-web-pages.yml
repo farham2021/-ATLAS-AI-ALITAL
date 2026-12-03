@@ -111,6 +111,7 @@ jobs:
           python -m py_compile atlas_core.py
           python atlas_core.py --self-test
           node --check assets/atlas-ui.js
+          node --check docs/atlas-app-enhancements.js
       - name: Retrieve latest compatible historical research artifact
         if: github.event_name != 'pull_request'
         env:
@@ -141,7 +142,8 @@ jobs:
           TGJU_PUBLICATION_AUTHORIZED: ${{ vars.TGJU_PUBLICATION_AUTHORIZED }}
           COINGECKO_PRO_API_KEY: ${{ secrets.COINGECKO_PRO_API_KEY }}
         run: |
-          python atlas_core.py --output _site/atlas_state.jev.json --oos-dir /tmp/atlas-oos --report-receipt /tmp/atlas-paper-receipt/telegram_report_status.json
+          curl --fail --silent --show-error --retry 2 --max-time 25 -H 'Cache-Control: no-cache' "https://farham2021.github.io/atlas-terminal/atlas_state.jev.json" -o /tmp/atlas-previous-jev.json
+          python atlas_core.py --output _site/atlas_state.jev.json --oos-dir /tmp/atlas-oos --report-receipt /tmp/atlas-paper-receipt/telegram_report_status.json --previous-state /tmp/atlas-previous-jev.json
           python atlas_core.py --replicate-site _site
       - name: Generate fail-closed CoinGlass derivatives snapshot
         if: github.event_name != 'pull_request'
