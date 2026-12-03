@@ -1,4 +1,4 @@
-"""Channel-only scheduled JEV digest; durable pre-send claim prevents retry duplicates."""
+"""Scheduled channel or configured signal-group JEV digest; durable pre-send claim prevents retry duplicates."""
 import hashlib
 import json
 import os
@@ -27,51 +27,62 @@ def telegram_call(token,method,params=None):
     except Exception:
         raise RuntimeError("Telegram "+method+" failed; no credentials printed") from None
 
-def resolve_channel(token,env=os.environ,call=telegram_call):
-    """Reuse existing configured aliases, only if they identify one verified channel."""
+def resolve_channel(token,env=os.environ,call=telegram_call,log=print):
+    """Prefer explicit channel. Otherwise reuse the existing configured signal group.
+    Never silently redirect a configured channel, or send to a private chat.
+    """
     explicit=env.get("TELEGRAM_CHANNEL_ID","").strip()
-    names=("TELEGRAM_CHANNEL_ID",) if explicit else ("TELEGRAM_GROUP_CHAT_ID","TELEGRAM_CHAT_ID")
-    candidates=[(name,env.get(name,"").strip()) for name in names if env.get(name,"").strip()]
-    if not candidates:raise SystemExit("NOT_CONFIGURED: no configured Telegram destination aliases")
+    group=env.get("TELEGRAM_GROUP_CHAT_ID","").strip()
+    legacy=env.get("TELEGRAM_CHAT_ID","").strip()
+    if explicit:
+        candidates=[("TELEGRAM_CHANNEL_ID",explicit,{"channel"})]
+    elif group:
+        candidates=[("TELEGRAM_GROUP_CHAT_ID",group,{"group","supergroup","channel"})]
+    elif legacy:
+        candidates=[("TELEGRAM_CHAT_ID",legacy,{"channel"})]
+    else:raise SystemExit("NOT_CONFIGURED: no configured Telegram destination")
     try:
         bot=call(token,"getMe")
     except Exception:
         raise SystemExit("TOKEN_UNVERIFIED: Telegram getMe failed") from None
-    verified={}
-    uncertain=False
-    for name,value in candidates:
+    for name,value,types in candidates:
         try:
             chat=call(token,"getChat",{"chat_id":value})
-            if chat.get("type")!="channel":
-                print(name+": NOT_A_CHANNEL")
+            kind=chat.get("type")
+            if kind not in types:
+                log(name+": DESTINATION_TYPE_REJECTED")
                 continue
             member=call(token,"getChatMember",{"chat_id":chat["id"],"user_id":bot["id"]})
-            if not (member.get("status")=="creator" or (member.get("status")=="administrator" and member.get("can_post_messages") is True)):
-                print(name+": NO_POST_PERMISSION")
+            status=member.get("status")
+            if kind=="channel":
+                permitted=status=="creator" or (status=="administrator" and member.get("can_post_messages") is True)
+            else:
+                permitted=status in ("creator","administrator") or (status=="member" and (chat.get("permissions") or {}).get("can_send_messages") is True) or (status=="restricted" and member.get("is_member") is True and member.get("can_send_messages") is True)
+            if not permitted:
+                log(name+": NO_POST_PERMISSION")
                 continue
-            verified[str(chat["id"])]=name
+            log("DESTINATION_ACCESS_VERIFIED: "+kind+" via "+name)
+            return str(chat["id"])
         except Exception:
-            uncertain=True
-            print(name+": ACCESS_UNVERIFIED")
-    if len(verified)!=1 or uncertain:
-        raise SystemExit("CHANNEL_UNRESOLVED: need exactly one verified configured channel; no message sent")
-    channel,name=next(iter(verified.items()))
-    print("CHANNEL_ACCESS_VERIFIED via "+name)
-    return channel
+            log(name+": ACCESS_UNVERIFIED")
+    raise SystemExit("DESTINATION_UNRESOLVED: no verified configured channel or signal group; no message sent")
 
 def self_test():
     def fake(token,method,params=None):
         if method=="getMe":return {"id":1}
         if method=="getChat":
-            return {"id":-100123 if params["chat_id"] in ("@test","-100123") else -100456,"type":"channel" if params["chat_id"] in ("@test","-100123") else "supergroup"}
+            x=params["chat_id"]
+            return {"id":-100123,"type":"channel"} if x=="@test" else {"id":-100456,"type":"supergroup","permissions":{"can_send_messages":True}} if x=="-100456" else {"id":123,"type":"private"}
         if method=="getChatMember":return {"status":"administrator","can_post_messages":True}
         raise AssertionError(method)
-    assert resolve_channel("test",{"TELEGRAM_GROUP_CHAT_ID":"@test","TELEGRAM_CHAT_ID":"-100123"},fake)=="-100123"
-    assert resolve_channel("test",{"TELEGRAM_CHANNEL_ID":"@test","TELEGRAM_GROUP_CHAT_ID":"-100456"},fake)=="-100123"
-    try:resolve_channel("test",{"TELEGRAM_GROUP_CHAT_ID":"-100456"},fake)
-    except SystemExit:pass
-    else:raise AssertionError("group incorrectly accepted as channel")
-    print("Telegram channel resolution tests passed")
+    silent=lambda *a:None
+    assert resolve_channel("test",{"TELEGRAM_GROUP_CHAT_ID":"-100456","TELEGRAM_CHAT_ID":"123"},fake,silent)=="-100456"
+    assert resolve_channel("test",{"TELEGRAM_CHANNEL_ID":"@test","TELEGRAM_GROUP_CHAT_ID":"-100456"},fake,silent)=="-100123"
+    for env in ({"TELEGRAM_CHAT_ID":"123"},{"TELEGRAM_CHANNEL_ID":"-100456","TELEGRAM_GROUP_CHAT_ID":"-100456"},{"TELEGRAM_GROUP_CHAT_ID":"123"}):
+        try:resolve_channel("test",env,fake,silent)
+        except SystemExit:pass
+        else:raise AssertionError("incorrect destination accepted")
+    print("OFFLINE_TESTS_PASS: channel priority, configured group fallback, private chat rejection")
 
 def main():
     import sys

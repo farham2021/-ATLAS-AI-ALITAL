@@ -34,7 +34,7 @@ jobs:
             exit 1
           fi
           python atlas_telegram_broadcaster.py --self-test
-          # Resolve only known, configured Telegram destinations before touching the ledger.
+          # Verify configured channel or existing signal group before touching the ledger.
           python atlas_telegram_broadcaster.py --check-channel
           export ATLAS_CHANNEL_LEDGER="$RUNNER_TEMP/atlas-channel-ledger"
           git config user.name "ATLAS Channel Bot"
