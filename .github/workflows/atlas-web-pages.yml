@@ -1,11 +1,11 @@
 name: ATLAS Web Pages
 on:
   workflow_run:
-    workflows: ['ATLAS Futures 18M Research Backtest']
+    workflows: ['ATLAS Futures 18M Research Backtest', 'ATLAS Liquidity Research']
     types: [completed]
     branches: [main]
   schedule:
-    - cron: '5 */4 * * *'
+    - cron: '5 * * * *'
   pull_request:
     paths:
       - 'atlas_core.py'
@@ -43,10 +43,51 @@ permissions:
   pages: write
   id-token: write
 concurrency:
-  group: atlas-pages
+  group: atlas-pages-${{ github.event_name == 'pull_request' && github.ref || 'production' }}
   cancel-in-progress: false
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      refresh: ${{ steps.decision.outputs.refresh }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && 'main' || github.sha }}
+      - id: decision
+        name: Decide whether a new snapshot is required
+        env:
+          TRIGGER_WORKFLOW: ${{ github.event.workflow_run.name }}
+          TRIGGER_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+        run: |
+          set -euo pipefail
+          if [[ "$TRIGGER_WORKFLOW" != "ATLAS Liquidity Research" ]]; then
+            echo "refresh=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ "$TRIGGER_CONCLUSION" != "success" ]]; then
+            echo "refresh=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if python - <<'PY'
+          import datetime as dt, os, urllib.request
+          from atlas_core import validate_snapshot, utc_now
+          owner,repo=os.environ["GITHUB_REPOSITORY"].split("/")
+          url=f"https://{owner.lower()}.github.io/{repo}/atlas_state.jev.json"
+          # Verify the existing five-hour gate, then rescue before expiry.
+          with urllib.request.urlopen(urllib.request.Request(url,headers={"Cache-Control":"no-cache"}),timeout=15) as response:
+              state=validate_snapshot(response.read(2_000_001))
+          age=(utc_now()-dt.datetime.fromisoformat(state["ts_utc"].replace("Z","+00:00"))).total_seconds()
+          if age>7200:raise SystemExit("Snapshot older than rescue threshold")
+          print("Snapshot healthy; rescue not required")
+          PY
+          then echo "refresh=false" >> "$GITHUB_OUTPUT"
+          else echo "refresh=true" >> "$GITHUB_OUTPUT"
+          fi
   build:
+    needs: plan
+    if: needs.plan.outputs.refresh == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
