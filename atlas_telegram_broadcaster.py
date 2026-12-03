@@ -27,29 +27,62 @@ def telegram_call(token,method,params=None):
     except Exception:
         raise RuntimeError("Telegram "+method+" failed; no credentials printed") from None
 
-def verify_channel(token,channel):
+def resolve_channel(token,env=os.environ,call=telegram_call):
+    """Reuse existing configured aliases, only if they identify one verified channel."""
+    explicit=env.get("TELEGRAM_CHANNEL_ID","").strip()
+    names=("TELEGRAM_CHANNEL_ID",) if explicit else ("TELEGRAM_GROUP_CHAT_ID","TELEGRAM_CHAT_ID")
+    candidates=[(name,env.get(name,"").strip()) for name in names if env.get(name,"").strip()]
+    if not candidates:raise SystemExit("NOT_CONFIGURED: no configured Telegram destination aliases")
     try:
-        bot=telegram_call(token,"getMe")
-        chat=telegram_call(token,"getChat",{"chat_id":channel})
-        if chat.get("type")!="channel":raise ValueError("destination is not a channel")
-        member=telegram_call(token,"getChatMember",{"chat_id":chat["id"],"user_id":bot["id"]})
-        if not (member.get("status")=="creator" or (member.get("status")=="administrator" and member.get("can_post_messages") is True)):
-            raise ValueError("bot lacks channel posting permission")
-        print("CHANNEL_ACCESS_VERIFIED: bot can post")
-        return str(chat["id"])
+        bot=call(token,"getMe")
     except Exception:
-        raise SystemExit("CHANNEL_ACCESS_UNVERIFIED: check existing channel secret and bot admin posting permission") from None
+        raise SystemExit("TOKEN_UNVERIFIED: Telegram getMe failed") from None
+    verified={}
+    uncertain=False
+    for name,value in candidates:
+        try:
+            chat=call(token,"getChat",{"chat_id":value})
+            if chat.get("type")!="channel":
+                print(name+": NOT_A_CHANNEL")
+                continue
+            member=call(token,"getChatMember",{"chat_id":chat["id"],"user_id":bot["id"]})
+            if not (member.get("status")=="creator" or (member.get("status")=="administrator" and member.get("can_post_messages") is True)):
+                print(name+": NO_POST_PERMISSION")
+                continue
+            verified[str(chat["id"])]=name
+        except Exception:
+            uncertain=True
+            print(name+": ACCESS_UNVERIFIED")
+    if len(verified)!=1 or uncertain:
+        raise SystemExit("CHANNEL_UNRESOLVED: need exactly one verified configured channel; no message sent")
+    channel,name=next(iter(verified.items()))
+    print("CHANNEL_ACCESS_VERIFIED via "+name)
+    return channel
+
+def self_test():
+    def fake(token,method,params=None):
+        if method=="getMe":return {"id":1}
+        if method=="getChat":
+            return {"id":-100123 if params["chat_id"] in ("@test","-100123") else -100456,"type":"channel" if params["chat_id"] in ("@test","-100123") else "supergroup"}
+        if method=="getChatMember":return {"status":"administrator","can_post_messages":True}
+        raise AssertionError(method)
+    assert resolve_channel("test",{"TELEGRAM_GROUP_CHAT_ID":"@test","TELEGRAM_CHAT_ID":"-100123"},fake)=="-100123"
+    assert resolve_channel("test",{"TELEGRAM_CHANNEL_ID":"@test","TELEGRAM_GROUP_CHAT_ID":"-100456"},fake)=="-100123"
+    try:resolve_channel("test",{"TELEGRAM_GROUP_CHAT_ID":"-100456"},fake)
+    except SystemExit:pass
+    else:raise AssertionError("group incorrectly accepted as channel")
+    print("Telegram channel resolution tests passed")
 
 def main():
+    import sys
+    if "--self-test" in sys.argv:self_test();return
     token=os.getenv("TELEGRAM_TOKEN","").strip()
-    channel=os.getenv("TELEGRAM_CHANNEL_ID","").strip()
-    if not token or not channel:
-        print("NOT_CONFIGURED: explicit channel credentials missing");return
-    if not (channel.startswith("@") or channel.startswith("-100")):raise SystemExit("Channel ID must be explicit")
+    if not token:raise SystemExit("NOT_CONFIGURED: token missing")
+    channel=resolve_channel(token)
+    if "--check-channel" in sys.argv:return
     state=validate_snapshot(Path("atlas_state.jev.json").read_bytes())
     brief=state.get("persian_brief")
     if not brief:raise SystemExit("No verified Persian brief")
-    channel=verify_channel(token,channel)
     root=Path(os.environ["ATLAS_CHANNEL_LEDGER"])
     stamp=utc_now();cycle=stamp.strftime("%Y-%m-%d")+"T"+str(stamp.hour//4*4).zfill(2)
     dest=hashlib.sha256(channel.encode()).hexdigest()
