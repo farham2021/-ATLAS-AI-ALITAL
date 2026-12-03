@@ -137,6 +137,8 @@ jobs:
           COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
           BRSAPI_API_KEY: ${{ secrets.BRSAPI_API_KEY }}
           BRSAPI_KEY: ${{ secrets.BRSAPI_KEY }}
+          TGJU_AUTHORIZED_FEED_URL: ${{ secrets.TGJU_AUTHORIZED_FEED_URL }}
+          TGJU_PUBLICATION_AUTHORIZED: ${{ vars.TGJU_PUBLICATION_AUTHORIZED }}
           COINGECKO_PRO_API_KEY: ${{ secrets.COINGECKO_PRO_API_KEY }}
         run: |
           python atlas_core.py --output _site/atlas_state.jev.json --oos-dir /tmp/atlas-oos --report-receipt /tmp/atlas-paper-receipt/telegram_report_status.json

@@ -42,6 +42,14 @@ async function renderMtfMatrix(){const host=$('jev-mtf-matrix');try{const s=awai
 let metalAnalysisRequest=0;
 let parityRequest=0;
 let iranValueUnit=1,iranManual={},iranCoinCount="1",iranSellFee="1",iranBuyFee="1";
+const tgjuReferenceProfiles=[['دلار آزاد','USD','price_dollar_rl'],['یورو','EUR','price_eur'],['درهم','AED','price_aed'],['طلای ۱۸','18K','geram18'],['مظنه','Mithqal','mesghal'],['امامی','Emami','sekee'],['بهار آزادی','Bahar','sekeb'],['نیم‌سکه','Half','nim'],['ربع‌سکه','Quarter','rob'],['نقره ۹۹۹','Silver 999','silver_999']];
+function appendTgjuReference(target,en){
+ const p=node('p',en?'TGJU reference · Open the original quote; no automatic republication without permission.':'مرجع پشتیبان TGJU · نرخ را در سایت اصلی مشاهده کنید؛ بازنشر خودکار منوط به مجوز است.','muted');
+ const links=node('div','');links.style.cssText='display:flex;gap:12px;flex-wrap:wrap;margin:8px 0';
+ for(const [fa,eng,slug] of tgjuReferenceProfiles){const a=node('a',en?eng:fa);a.href='https://www.tgju.org/profile/'+slug;a.target='_blank';a.rel='noopener noreferrer';a.style.color='#38bdf8';links.append(a)}
+ target.append(p,links);
+}
+
 async function loadDeskParity(){
  const request=++parityRequest, box=$('deskParity');
  let host=$('iranIntrinsic');
@@ -64,7 +72,7 @@ async function loadDeskParity(){
     const premium=r=>positive(price(r))&&positive(fair(r))?(price(r)/fair(r)-1)*100:null;
     const verdict=(r,p)=>p===null?'REFERENCE / WAIT':p < -1?'UNDERVALUED':p<=r.norm_pct?'FAIR VALUE':p<r.norm_pct+10?'ELEVATED':p<=r.norm_pct+20?'OVERHEATED':'EXTREME BUBBLE';
     target.replaceChildren(node('h3',tr('ارزش ذاتی و حباب بازار ایران','Iran intrinsic value & premium')),node('p',tr('مرجع فلزی از قراردادهای جهانی، نه قیمت نقدی قطعی. داده بازار در صورت نبود منبع، دستی و غیرتأییدشده است.','Metal futures reference, not verified spot. Manual quotes are unverified.'),'muted'));
-    const toggle=node('button',unit+' ↔');toggle.type='button';toggle.onclick=()=>{iranValueUnit=iranValueUnit===1?10:1;paint()};target.append(toggle);
+    const toggle=node('button',unit+' ↔');toggle.type='button';toggle.onclick=()=>{iranValueUnit=iranValueUnit===1?10:1;paint()};target.append(toggle);appendTgjuReference(target,en);
     target.append(node('p',tr('نسبت جهانی طلا به نقره: ','Gold/silver ratio: ')+(stale(data.retrieved_at)?'—':data.gold_silver_ratio??'—')+tr(' · نسبت ۸۰ فقط آستانه پژوهشی است.',' · 80 is a research threshold only.'),'muted'));
     for(const f of data.fx||[]){if(!/^(USD_IRR|USD_PROXY|USD_BRS_QUOTE|USDT_IRR|EUR_IRR|EUR_PROXY|AED_IRR|AED_PROXY)$/.test(f.symbol))continue;target.append(node('p',f.symbol+' · '+val(stale(f.captured_at)?null:f.price_toman)+' '+unit+' | '+f.source+' | '+fmt(f.captured_at)+(f.derived?' · PROXY':''),'muted'))}
     const wrap=node('div');wrap.style.overflowX='auto';const table=node('table');table.style.cssText='width:100%;white-space:nowrap;font-size:12px';const head=node('tr');
@@ -93,7 +101,7 @@ async function loadDeskParity(){
    }
   };
   paint();
- }catch{if(request===parityRequest)for(const t of targets)t.replaceChildren(node('p',tr('ماتریس ارزش‌گذاری معتبر در دسترس نیست','Verified valuation matrix unavailable'),'warn'))}
+ }catch{if(request===parityRequest)for(const t of targets){t.replaceChildren(node('p',tr('ماتریس ارزش‌گذاری معتبر در دسترس نیست','Verified valuation matrix unavailable'),'warn'));appendTgjuReference(t,en)}}
 }
 async function metalAnalysis(){
  const requestId=++metalAnalysisRequest;

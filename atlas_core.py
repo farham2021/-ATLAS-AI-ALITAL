@@ -505,6 +505,69 @@ def research_fingerprint():
         h.update(path.encode());h.update(Path(path).read_bytes())
     return h.hexdigest()
 
+
+# TGJU fallback: normalized authorized feed, never scrape the public website.
+TGJU_SYMBOLS=frozenset(("USD_IRR","EUR_IRR","AED_IRR","GOLD18","MITHQAL","COIN_EMAMI","COIN_AZADI","COIN_HALF","COIN_QUARTER","SILVER999"))
+def tgju_normalized_rows(raw,now):
+    """Contract for an authorized integration adapter; not the vendor's API schema."""
+    if not isinstance(raw,dict) or not isinstance(raw.get("quotes"),list):raise ValueError("TGJU normalized feed contract")
+    accepted=[]
+    for symbol in sorted(TGJU_SYMBOLS):
+        matches=[r for r in raw["quotes"] if isinstance(r,dict) and r.get("symbol")==symbol]
+        if len(matches)!=1:continue
+        r=matches[0]; p=num(r.get("price")); unit=r.get("unit")
+        if p is None or p<=0 or unit not in ("IRR","TOMAN"):continue
+        try:
+            t=dt.datetime.fromisoformat(r["captured_at"].replace("Z","+00:00"))
+            if not -300<=(now-t).total_seconds()<=14400:continue
+        except (KeyError,ValueError,TypeError,AttributeError):continue
+        toman=p/10 if unit=="IRR" else p
+        accepted.append({"symbol":symbol,"price":toman*10,"price_toman":toman,"unit":"IRR","source":"TGJU","captured_at":iso(t.astimezone(UTC)),"timestamp_type":"authorized feed quote time","method":"authorized TGJU normalized market quote"})
+    return accepted
+
+def tgju_fallback(iran,now,read=get):
+    """Missing/stale symbols only. Public output requires explicit authorization."""
+    errors=iran.setdefault("errors",{})
+    url=os.getenv("TGJU_AUTHORIZED_FEED_URL","").strip()
+    if os.getenv("TGJU_PUBLICATION_AUTHORIZED","").lower()!="true" or not url:
+        iran["tgju_status"]="REFERENCE_ONLY"
+        return iran
+    try:
+        u=urllib.parse.urlsplit(url)
+        if u.scheme!="https" or not u.hostname or u.username or u.password or u.fragment or u.query:raise ValueError("invalid authorized feed URL")
+        rows=iran.setdefault("fx",[])
+        def fresh(r):
+            try:return not r.get("derived") and num(r.get("price_toman")) is not None and r["price_toman"]>0 and -300<=(now-dt.datetime.fromisoformat(r["captured_at"].replace("Z","+00:00"))).total_seconds()<=14400
+            except (TypeError,ValueError,KeyError,AttributeError):return False
+        needed=TGJU_SYMBOLS-{r.get("symbol") for r in rows if fresh(r)}
+        if not needed:iran["tgju_status"]="NOT_NEEDED";return iran
+        new=[r for r in tgju_normalized_rows(read(url,{}),now) if r["symbol"] in needed]
+        if new:
+            replaced={r["symbol"] for r in new}
+            rows[:]=[r for r in rows if r.get("symbol") not in replaced]+new
+            iran["fx_status"]="OK"
+        iran["tgju_status"]="OK" if {r["symbol"] for r in new}==needed else "PARTIAL" if new else "UNAVAILABLE"
+    except Exception as exc:
+        iran["tgju_status"]="UNAVAILABLE";errors["TGJU"]=type(exc).__name__
+    return iran
+
+def tgju_self_test():
+    from unittest.mock import patch
+    now=dt.datetime(2026,1,1,tzinfo=UTC)
+    fresh={"symbol":"GOLD18","price":75000000,"unit":"IRR","captured_at":iso(now)}
+    old={"symbol":"COIN_HALF","price":1,"unit":"TOMAN","captured_at":iso(now-dt.timedelta(hours=5))}
+    raw={"quotes":[fresh,old,{"symbol":"USD_IRR","price":100000,"unit":"UNKNOWN","captured_at":iso(now)}]}
+    rows=tgju_normalized_rows(raw,now)
+    assert len(rows)==1 and rows[0]["price_toman"]==7500000
+    assert not tgju_normalized_rows({"quotes":[fresh,fresh]},now)
+    with patch.dict(os.environ,{"TGJU_PUBLICATION_AUTHORIZED":"false","TGJU_AUTHORIZED_FEED_URL":"https://example.invalid/feed"}):
+        assert tgju_fallback({"fx":[]},now,lambda *a: (_ for _ in ()).throw(AssertionError("unauthorized request")))["tgju_status"]=="REFERENCE_ONLY"
+    with patch.dict(os.environ,{"TGJU_PUBLICATION_AUTHORIZED":"true","TGJU_AUTHORIZED_FEED_URL":"https://example.invalid/feed"}):
+        state=tgju_fallback({"fx":[]},now,lambda *a:raw)
+        assert state["fx"][0]["source"]=="TGJU" and state["tgju_status"]=="PARTIAL"
+        state=tgju_fallback({"fx":[{"symbol":"GOLD18","price_toman":7000000,"captured_at":iso(now),"source":"PRIMARY"}]},now,lambda *a:raw)
+        assert state["fx"][0]["source"]=="PRIMARY" and len(state["fx"])==1
+
 def iran_fx_fallback(iran,metals,now,read=get,ranking=None):
     """Keep local prices separate from inferred valuation. Never substitute USDT for cash USD."""
     rows=iran["fx"];errors=iran.setdefault("errors",{})
@@ -773,7 +836,9 @@ def build(now=None,read=get,macro_fn=collect_macro_snapshot,news_fn=news_snapsho
     liquidity=liquidity_snapshot(now,read)
     if liquidity["status"]!="OK":errors["liquidity"]=liquidity["status"]
     iran=iran_fn(now)
-    if iran_fn is iran_snapshot:iran=iran_fx_fallback(iran,metals,utc_now() if live_clock else now,read,ranking)
+    if iran_fn is iran_snapshot:
+        iran=tgju_fallback(iran,utc_now() if live_clock else now,read)
+        iran=iran_fx_fallback(iran,metals,utc_now() if live_clock else now,read,ranking)
     iran["intrinsic_matrix"]=build_iran_intrinsic_matrix(iran,metals,utc_now() if live_clock else now)
     if iran["status"]!="OK":errors["iran"]="UNAVAILABLE"
     if iran["fx_status"]!="OK":errors["iran_fx"]=iran["fx_status"]
@@ -886,6 +951,7 @@ def validate_site(base, *, live=False):
 
 def self_test():
     iran_intrinsic_self_test()
+    tgju_self_test()
     from unittest.mock import patch
     now=dt.datetime(2026,1,1,0,5,tzinfo=UTC)
     end=int(now.timestamp()*1000)//MS*MS
