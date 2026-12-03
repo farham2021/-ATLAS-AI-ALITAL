@@ -62,9 +62,9 @@ async function official(){
  const list=$('atlasLiveSetupsList');
  try{
   const state=await window.atlasJevState();
-  const arr=(state.assets||[]).map(x=>({...x,signal_at:x.candle_closed_at}));
-  const recent=arr.filter(x=>x&&['LONG','SHORT'].includes(String(x.side||'').toUpperCase())&&x.entry&&x.sl&&x.tp1&&x.tp2&&x.signal_at&&Date.now()-Date.parse(x.signal_at)<21600000).slice(0,5);
-  if(!recent.length)throw Error('No current official signals');
+  const arr=(state.observations?.candidates||state.assets||[]).map(x=>({...x,signal_at:x.candle_closed_at}));
+  const recent=arr.filter(x=>x&&['LONG','SHORT'].includes(String(x.side||'').toUpperCase())&&x.entry&&x.sl&&x.tp1&&x.tp2&&x.signal_at&&Date.now()-Date.parse(x.signal_at)>=-300000&&Date.now()-Date.parse(x.signal_at)<18000000).slice(0,5);
+  if(!recent.length){list.textContent='WAIT — هیچ ستاپ پژوهشی تازه مطابق فیلترها ثبت نشده است؛ واچ‌لیست پایین صرفاً مشاهده است.';return}
   list.replaceChildren();
   for(const s of recent){
    const card=document.createElement('div');card.className='row';card.style.cssText='display:flex;gap:10px;flex-wrap:wrap;margin:8px 0';
