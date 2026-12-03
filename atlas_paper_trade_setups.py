@@ -42,6 +42,8 @@ def extract(state, now):
         p=number("price")
         if a.get("paper_only") is not True or a.get("source") not in PERP_PROVIDERS or a.get("instrument")!=perp_instrument(symbol,a.get("source")) or p is None or p<=0:continue
         row.update(source=a["source"],price=p,candle_closed_at=closed.isoformat(),status="WAIT",reason="NO_RESEARCH_SETUP")
+        if a.get("source")=="GATE_USDT":
+            row.update(reason="OBSERVATION_ONLY");continue
         if a.get("side")=="WAIT":continue
         side=a.get("side")
         e,sl,t1,t2=(number(k) for k in ("entry","sl","tp1","tp2"))
@@ -102,7 +104,7 @@ def main():
      chunks.append(("--"+boundary+"\r\nContent-Disposition: form-data; name=\""+field+"\"; filename=\""+filename+"\"\r\nContent-Type: "+mime+"\r\n\r\n").encode())
      chunks.extend((blob,b"\r\n",("--"+boundary+"--\r\n").encode()))
      result=request("https://api.telegram.org/bot"+token+"/"+method,headers={"Content-Type":"multipart/form-data; boundary="+boundary},data=b"".join(chunks))
-     if not result.get("ok"):raise RuntimeError("Telegram "+method+" rejected")
+     if result.get("ok") is not True:raise RuntimeError("Telegram "+method+" rejected")
      return result
     def render_png():
      import matplotlib
@@ -134,15 +136,16 @@ def main():
             for method,filename,blob,mime in (("sendDocument","atlas_paper_setups.csv",csvbuf.getvalue().encode("utf-8-sig"),"text/csv"),("sendPhoto","atlas_paper_setups.png",png,"image/png")):
                 result=multipart(method,filename,blob,mime,"ATLAS PAPER RESEARCH")
                 mid=result.get("result",{}).get("message_id")
-                if not mid:raise RuntimeError("Telegram receipt missing")
+                if type(mid) is not int or mid<=0:raise RuntimeError("Telegram receipt missing")
                 receipts.append({"destination_index":index,"method":method,"message_id":mid})
                 (out/"telegram_receipts.json").write_text(json.dumps(receipts),encoding="utf-8")
             for part in [msg[i:i+3500] for i in range(0,len(msg),3500)]:
                 result=request("https://api.telegram.org/bot"+token+"/sendMessage",data=urllib.parse.urlencode({"chat_id":chat,"text":part}).encode())
                 mid=result.get("result",{}).get("message_id")
-                if not result.get("ok") or not mid:raise RuntimeError("Telegram send rejected")
+                if result.get("ok") is not True or type(mid) is not int or mid<=0:raise RuntimeError("Telegram send rejected")
                 receipts.append({"destination_index":index,"method":"sendMessage","message_id":mid})
                 (out/"telegram_receipts.json").write_text(json.dumps(receipts),encoding="utf-8")
+        (out/"telegram_report_status.json").write_text(json.dumps({"status":"API_ACKNOWLEDGED","snapshot_at":state["ts_utc"],"acknowledged_at":utc_now().isoformat(),"accepted_messages":len(receipts),"run_id":os.getenv("GITHUB_RUN_ID","")}),encoding="utf-8")
         print("Telegram acknowledged:",len(receipts),"messages")
     else:print("Telegram disabled; local artifacts only")
 

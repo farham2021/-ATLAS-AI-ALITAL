@@ -114,22 +114,25 @@ def spot_fallback(symbols,ranking,now,read=get):
     return list(found.values())
 
 def top50(now, read=get):
-    params={"vs_currency":"usd","order":"market_cap_desc","per_page":50,"page":1,"sparkline":"false","price_change_percentage":"24h"}
+    params={"vs_currency":"usd","order":"market_cap_desc","per_page":60,"page":1,"sparkline":"false","price_change_percentage":"24h"}
     rows=cg_market_rows(params,read)
     result=[];ids=set();ranks=set();rejected={}
-    for i,x in enumerate(rows[:50]):
+    for i,x in enumerate(rows[:60]):
         try:
             symbol=str(x.get("symbol","")).upper();cid=str(x.get("id",""));p=num(x.get("current_price"));rank=x.get("market_cap_rank")
             updated=dt.datetime.fromisoformat(str(x.get("last_updated","")).replace("Z","+00:00"))
             age=(now-updated).total_seconds()
-            if not cid or cid in ids or not re.fullmatch(r"[A-Z0-9._-]{1,24}",symbol) or p is None or p<=0 or type(rank) is not int or not 1<=rank<=50 or rank in ranks or not -300<=age<=3600:raise ValueError("invalid row")
+            if not cid or cid in ids or not re.fullmatch(r"[A-Z0-9._-]{1,24}",symbol) or p is None or p<=0 or type(rank) is not int or not 1<=rank<=60 or rank in ranks or not -300<=age<=3600:raise ValueError("invalid row")
             ids.add(cid);ranks.add(rank)
             result.append({"rank":rank,"id":cid,"symbol":symbol,"name":str(x.get("name",symbol))[:100],"price_usd":p,"market_cap_rank":rank,"price_change_24h":num(x.get("price_change_percentage_24h")),"decision":"WAIT","direction":None,"entry":None,"sl":None,"tp1":None,"tp2":None,"rr":None,"reasons":["Public spot price only; no verified canonical spot setup in this independent feed."],"signal_at":None,"price_source":"CoinGecko","price_at":iso(updated),"signal_source":None,"chart":None})
         except (ValueError,TypeError,AttributeError,OverflowError):
             rejected[str(i+1)]="INVALID_OR_STALE_ROW"
     if not result:raise ValueError("no valid ranking rows")
     result.sort(key=lambda x:x["rank"])
-    return {"checked_at":iso(now),"ranking_source":"CoinGecko","status":"OK" if len(result)==50 else "PARTIAL","missing_ranks":sorted(set(range(1,51))-ranks),"rejected":rejected,"timeframe":"4h","signal_data_available":False,"items":result,"eligible":0,"paper_only":True,"method":"Spot ranking only; separate venue-labelled perpetual research below."}
+    primary=[x for x in result if x["rank"]<=50];reserve=[{**x,"reserve":True} for x in result if x["rank"]>50][:50-len(primary)]
+    if not primary:raise ValueError("no valid top 50 rows")
+    result=primary
+    return {"reserve_items":reserve,"checked_at":iso(now),"ranking_source":"CoinGecko","status":"OK" if len(result)==50 else "PARTIAL","missing_ranks":sorted(set(range(1,51))-ranks),"rejected":rejected,"timeframe":"4h","signal_data_available":False,"items":result,"eligible":0,"paper_only":True,"method":"Spot ranking only; separate venue-labelled perpetual research below."}
 
 def public_observations(assets,liquidity,now):
     """Research only. WATCH is not a trigger or an executable setup."""
@@ -157,11 +160,11 @@ def public_observations(assets,liquidity,now):
     watch.sort(key=lambda x:(-abs(x["rsi"]-50),x["symbol"]))
     return {"candidates":candidates,"watch":watch[:5],"alerts":alerts,"status":"OBSERVED","method":"Watch ranked by RSI deviation only, not entry proximity or probability."}
 
-PERP_PROVIDERS=("OKX_SWAP","BYBIT_LINEAR","BINANCE_FAPI")
+PERP_PROVIDERS=("OKX_SWAP","BYBIT_LINEAR","GATE_USDT","BINANCE_FAPI")
 def perp_instrument(symbol,source):
-    return symbol+"-USDT-SWAP" if source=="OKX_SWAP" else symbol+"USDT"
+    return symbol+"-USDT-SWAP" if source=="OKX_SWAP" else symbol+"_USDT" if source=="GATE_USDT" else symbol+"USDT"
 
-def perp_bars(symbol,bar,now,read,source):
+def perp_bars(symbol,bar,now,read,source,min_bars=220):
     step={"4H":MS,"1H":3600000,"1Dutc":86400000}[bar]
     asof=int(now.timestamp()*1000);end=asof//step*step
     inst=perp_instrument(symbol,source)
@@ -174,6 +177,10 @@ def perp_bars(symbol,bar,now,read,source):
         result=d.get("result") or {}
         if d.get("retCode")!=0 or result.get("symbol")!=inst or result.get("category")!="linear":raise ValueError("provider")
         raw=[[*r[:5],r[6]] for r in result.get("list",[]) if len(r)>=7]
+    elif source=="GATE_USDT":
+        d=read("https://api.gateio.ws/api/v4/futures/usdt/candlesticks",{"contract":inst,"interval":{"4H":"4h","1H":"1h","1Dutc":"1d"}[bar],"limit":260})
+        if not isinstance(d,list):raise ValueError("provider")
+        raw=[[float(r["t"])*1000,r["o"],r["h"],r["l"],r["c"],r["sum"]] for r in d if isinstance(r,dict) and all(k in r for k in ("t","o","h","l","c","sum"))]
     elif source=="BINANCE_FAPI":
         d=read("https://fapi.binance.com/fapi/v1/klines",{"symbol":inst,"interval":{"4H":"4h","1H":"1h","1Dutc":"1d"}[bar],"limit":260})
         if not isinstance(d,list):raise ValueError("provider")
@@ -187,7 +194,7 @@ def perp_bars(symbol,bar,now,read,source):
         if int(t) in rows and rows[int(t)]!=row:raise ValueError("conflicting duplicate")
         rows[int(t)]=row
     bars=sorted(rows.values())[-250:]
-    if len(bars)<220 or bars[-1][0]+step!=end or any(y[0]-x[0]!=step for x,y in zip(bars,bars[1:])):raise ValueError("stale, insufficient or noncontiguous")
+    if len(bars)<min_bars or bars[-1][0]+step!=end or any(y[0]-x[0]!=step for x,y in zip(bars,bars[1:])):raise ValueError("stale, insufficient or noncontiguous")
     return bars
 
 def perp(symbol,now,read=get):
@@ -196,8 +203,8 @@ def perp(symbol,now,read=get):
         try:
             bars=perp_bars(symbol,"4H",now,read,source)
             x=indicators(bars)
-            setup=make_setup(symbol,source,bars,int(now.timestamp()*1000))
-            out={"symbol":symbol,"instrument":perp_instrument(symbol,source),"source":source,"provider_attempts":attempts,"candle_closed_at":iso(dt.datetime.fromtimestamp((bars[-1][0]+MS)/1000,UTC)),"price":x["price"],"rsi":x["rsi14"],"ema200":x["ema200"],"atr14":x["atr14"],"percent_b":x["percent_b"],"side":"WAIT","entry":None,"sl":None,"tp1":None,"tp2":None,"rr":None,"paper_only":True}
+            setup=None if source=="GATE_USDT" else make_setup(symbol,source,bars,int(now.timestamp()*1000))
+            out={"symbol":symbol,"instrument":perp_instrument(symbol,source),"source":source,"provider_attempts":attempts,"candle_closed_at":iso(dt.datetime.fromtimestamp((bars[-1][0]+MS)/1000,UTC)),"price":x["price"],"rsi":x["rsi14"],"ema200":x["ema200"],"atr14":x["atr14"],"percent_b":x["percent_b"],"change_4h_pct":100*(bars[-1][4]/bars[-2][4]-1),"research_mode":"OBSERVATION_ONLY" if source=="GATE_USDT" else "RESEARCH_ONLY","side":"WAIT","entry":None,"sl":None,"tp1":None,"tp2":None,"rr":None,"paper_only":True}
             if setup:
                 e,sl,t1,t2=(setup[k] for k in ("entry","sl","tp1","tp2"))
                 rr=abs(t2-e)/abs(e-sl) if e!=sl else 0
@@ -385,6 +392,7 @@ def iran_snapshot(now, provider=None):
             raw=provider.brs_get("/Market/Gold_Currency.php",retries=1)
             if not isinstance(raw,dict):raise ValueError("invalid FX response")
             candidates=provider.brs_gold_currency_rows(raw)
+            if not candidates:errors["FX_SCHEMA_FIELDS"]=";".join(k+":"+",".join(sorted({str(f)[:40] for x in raw.get(k,[])[:5] if isinstance(x,dict) for f in x})) for k in ("currency","gold") if isinstance(raw.get(k),list))[:500]
             usd=provider._brs_pick_iran_usd(raw.get("currency") or [])
             usdt=provider._brs_usdt_record(raw.get("cryptocurrency") or [])
             usd_irr=provider._brs_toman_to_irr(usd.get("price"),usd.get("unit")) if usd else None
@@ -469,7 +477,7 @@ def research_fingerprint():
         h.update(path.encode());h.update(Path(path).read_bytes())
     return h.hexdigest()
 
-def iran_fx_fallback(iran,metals,now,read=get):
+def iran_fx_fallback(iran,metals,now,read=get,ranking=None):
     """Keep local prices separate from inferred valuation. Never substitute USDT for cash USD."""
     rows=iran["fx"];errors=iran.setdefault("errors",{})
     existing={x.get("symbol") for x in rows}
@@ -498,8 +506,35 @@ def iran_fx_fallback(iran,metals,now,read=get):
     if usdt and gold.get("status")=="OK" and gold.get("unit","").startswith("USDT/troy oz") and num(gold.get("latest_price")) and gold["latest_price"]>0:
         value=gold["latest_price"]/31.1034768*.75*usdt["price_toman"]
         rows.append({"symbol":"GOLD18_FAIR","price":value,"price_toman":value,"unit":"TOMAN","captured_at":iso(now),"source":str(gold.get("source"))+" x "+str(usdt.get("source")),"method":"indicative 18K gram: USDT gold perpetual per troy oz × local USDT /31.1034768 × 0.75; not retail quote","timestamp_type":"calculated from separate observations","derived":True,"inputs_at":[gold.get("latest_at"),usdt.get("captured_at")]})
+    # Explicit reference calculations, not observed local cash quotes.
     symbols={x["symbol"] for x in rows}
-    iran["fx_status"]="OK" if {"USD_IRR","EUR_IRR","USDT_IRR","GOLD18","COIN_EMAMI"}<=symbols else "PARTIAL" if rows else "UNAVAILABLE"
+    if usdt and "USD_IRR" not in symbols:
+        tether=next((x for x in (ranking or {}).get("items",[]) if x.get("id")=="tether"),None)
+        peg=num((tether or {}).get("price_usd"))
+        if peg is not None and .8<=peg<=1.2:
+            rows.append({"symbol":"USD_PROXY","price":usdt["price_toman"]/peg,"price_toman":usdt["price_toman"]/peg,"unit":"TOMAN","derived":True,"source":str(usdt["source"])+" x CoinGecko USDT/USD","captured_at":iso(now),"inputs_at":[usdt.get("captured_at"),tether.get("price_at")],"method":"USDT local / USDTUSD; indicative, not cash dollar"})
+    base=next((x for x in rows if x["symbol"]=="USD_IRR"),None) or next((x for x in rows if x["symbol"]=="USD_PROXY"),None)
+    if base and not {"EUR_IRR","AED_IRR","TRY_IRR"}<=symbols:
+        try:
+            rates=read("https://api.frankfurter.dev/v2/rates",{"base":"USD","quotes":"EUR,AED,TRY"})
+            for code in ("EUR","AED","TRY"):
+                if code+"_IRR" in symbols:continue
+                matches=[x for x in rates if isinstance(x,dict) and x.get("base")=="USD" and x.get("quote")==code]
+                if len(matches)!=1:continue
+                r=matches[0];value=num(r.get("rate"));day=dt.date.fromisoformat(r["date"])
+                if value is None or value<=0 or not 0<=(now.date()-day).days<=4:continue
+                p=base["price_toman"]/value
+                rows.append({"symbol":code+"_PROXY","price":p,"price_toman":p,"unit":"TOMAN","derived":True,"source":str(base.get("source"))+" x Frankfurter","captured_at":iso(now),"inputs_at":[base.get("captured_at"),r["date"]],"method":"USD local reference / USD-to-fiat daily reference; not cash quote"})
+        except Exception as exc:errors["FX_REFERENCE"]=type(exc).__name__
+    fair=next((x for x in rows if x["symbol"]=="GOLD18_FAIR"),None)
+    if fair:
+        for code,grams in (("COIN_EMAMI",8.13598),("COIN_AZADI",8.13598),("COIN_HALF",4.0665),("COIN_QUARTER",2.03325)):
+            p=fair["price_toman"]*grams*.9/.75
+            rows.append({"symbol":code+"_FAIR","price":p,"price_toman":p,"unit":"TOMAN","derived":True,"source":fair["source"],"captured_at":iso(now),"inputs_at":fair.get("inputs_at"),"method":"approximate bullion content; grams="+str(grams)+", fineness 0.900; no retail premium","weight_reference":"https://en.wikipedia.org/wiki/Bahar_Azadi_Coin"})
+    symbols={x["symbol"] for x in rows}
+    required={"USD_IRR","EUR_IRR","AED_IRR","TRY_IRR","USDT_IRR","GOLD18","COIN_EMAMI","COIN_AZADI","COIN_HALF","COIN_QUARTER"}
+    iran["fx_missing_market_quotes"]=sorted(required-symbols)
+    iran["fx_status"]="OK" if required<=symbols else "PARTIAL" if rows else "UNAVAILABLE"
     return iran
 
 def timeframe_observation(symbol, bar, now, read=get, source="OKX_SWAP"):
@@ -508,9 +543,9 @@ def timeframe_observation(symbol, bar, now, read=get, source="OKX_SWAP"):
     asof=int(now.timestamp()*1000)
     missing={"status":"UNAVAILABLE","trend":"UNKNOWN","price":None,"ema200":None,"rsi14":None,"closed_at":None,"bars":0,"source":source,"bar":bar}
     try:
-        a=perp_bars(symbol,bar,now,read,source)
-        closes=[r[4] for r in a];ema=sum(closes[:200])/200
-        for p in closes[200:]:ema+=(p-ema)*2/201
+        a=perp_bars(symbol,bar,now,read,source,min_bars=55 if bar=="1Dutc" else 220)
+        closes=[r[4] for r in a];period=200 if len(a)>=220 else 50;ema=sum(closes[:period])/period
+        for p in closes[period:]:ema+=(p-ema)*2/(period+1)
         delta=[y-x for x,y in zip(closes,closes[1:])]
         gains=[max(0,x) for x in delta];losses=[max(0,-x) for x in delta]
         g=sum(gains[:14])/14;l=sum(losses[:14])/14
@@ -518,7 +553,7 @@ def timeframe_observation(symbol, bar, now, read=get, source="OKX_SWAP"):
         rsi=50 if g==l==0 else 100 if l==0 else 100-100/(1+g/l)
         p=closes[-1]
         if not all(math.isfinite(x) for x in (p,ema,rsi)):raise ValueError("nonfinite")
-        return {"status":"OK","trend":"BULLISH" if p>ema else "BEARISH" if p<ema else "NEUTRAL","price":p,"ema200":ema,"rsi14":rsi,"closed_at":iso(dt.datetime.fromtimestamp((a[-1][0]+interval)/1000,UTC)),"bars":len(a),"source":source,"bar":bar}
+        return {"status":"OK" if period==200 else "SHORT_HISTORY","trend":"BULLISH" if p>ema else "BEARISH" if p<ema else "NEUTRAL","price":p,"ema200":ema if period==200 else None,"ema_period":period,"ema_reference":ema,"change_pct":100*(p/closes[-2]-1),"rsi14":rsi,"closed_at":iso(dt.datetime.fromtimestamp((a[-1][0]+interval)/1000,UTC)),"bars":len(a),"source":source,"bar":bar}
     except Exception as exc:return {**missing,"reason":type(exc).__name__}
 
 def add_market_context(row,daily,hourly,deriv):
@@ -526,7 +561,7 @@ def add_market_context(row,daily,hourly,deriv):
     side=row["side"];d1=daily["trend"];h4="BULLISH" if row["price"]>row["ema200"] else "BEARISH" if row["price"]<row["ema200"] else "NEUTRAL"
     aligned=None if side=="WAIT" or daily["status"]!="OK" else ((side=="LONG" and d1=="BULLISH") or (side=="SHORT" and d1=="BEARISH"))
     row.update(d1_trend=d1,h4_trend=h4,h1_trend=hourly["trend"],mtf_aligned=aligned,
-               timeframes={"1d":daily,"1h":hourly,"4h":{"status":"OK","trend":h4,"closed_at":row["candle_closed_at"],"price":row["price"],"ema200":row["ema200"],"rsi14":row["rsi"],"source":row["source"]}},
+               timeframes={"1d":daily,"1h":hourly,"4h":{"status":"OK","trend":h4,"closed_at":row["candle_closed_at"],"price":row["price"],"ema200":row["ema200"],"ema_period":200,"change_pct":row.get("change_4h_pct"),"rsi14":row["rsi"],"source":row["source"]}},
                fr_pct=deriv.get("funding_rate_pct"),oi_usd=deriv.get("open_interest_usd"),crowding=deriv.get("crowding","UNKNOWN"),
                derivatives_status=deriv.get("status","UNAVAILABLE"),funding_observed_at=deriv.get("funding_observed_at"),oi_at=deriv.get("oi_at"),
                funding_interval_hours=deriv.get("funding_interval_hours"),derivatives_source=deriv.get("source"))
@@ -594,6 +629,14 @@ def alternate_derivative(symbol,source,now,read=get):
                 if oi.get("symbol")==inst and fresh(oi.get("time")) and abs(float(oi["time"])-float(observed))<=60000 and amount and amount>0 and mark and mark>0:
                     row.update(open_interest_usd=amount*mark,oi_at=timestamp(oi["time"]),oi_method="base quantity x mark price")
             except Exception:pass
+        elif source=="GATE_USDT":
+            x=read("https://api.gateio.ws/api/v4/futures/usdt/contracts/"+inst,{})
+            if x.get("name")!=inst or x.get("type")!="direct" or x.get("in_delisting") is not False:return row
+            rate=num(x.get("funding_rate"));at=num(x.get("funding_next_apply"));interval=num(x.get("funding_interval"))
+            if rate is None or abs(rate)>.1 or at is None or not -300<=at-now.timestamp()<=86400 or interval is None or not 0<interval<=86400:return row
+            pct=rate*100
+            row.update(status="PARTIAL",funding_rate_pct=pct,funding_at=iso(dt.datetime.fromtimestamp(at,UTC)),funding_observed_at=iso(now),funding_interval_hours=interval/3600,crowding="CROWDED_LONG" if pct>=.03 else "CROWDED_SHORT" if pct<=-.03 else "NEUTRAL",timestamp_type="retrieved_at; provider quote time unverified")
+            return row
         else:return row
         if rate is not None and abs(rate)<=.1 and at is not None and abs(asof-at)<=86400000:
             pct=rate*100
@@ -638,7 +681,7 @@ def build(now=None,read=get,macro_fn=collect_macro_snapshot,news_fn=news_snapsho
     liquidity=liquidity_snapshot(now,read)
     if liquidity["status"]!="OK":errors["liquidity"]=liquidity["status"]
     iran=iran_fn(now)
-    if iran_fn is iran_snapshot:iran=iran_fx_fallback(iran,metals,utc_now() if live_clock else now,read)
+    if iran_fn is iran_snapshot:iran=iran_fx_fallback(iran,metals,utc_now() if live_clock else now,read,ranking)
     if iran["status"]!="OK":errors["iran"]="UNAVAILABLE"
     if iran["fx_status"]!="OK":errors["iran_fx"]=iran["fx_status"]
     us=us_snapshot(now,read)
@@ -814,11 +857,21 @@ def self_test():
     assert bad["status"]=="PARTIAL" and bad["top50"] is None and not bad["assets"]
     print("JEV offline contracts PASS")
 
+def read_report_receipt(path,now):
+    if not path:return {"status":"UNVERIFIED"}
+    try:
+        x=json.loads(Path(path).read_text());stamp=dt.datetime.fromisoformat(x["acknowledged_at"].replace("Z","+00:00"))
+        snap=dt.datetime.fromisoformat(x["snapshot_at"].replace("Z","+00:00"))
+        if x.get("status")!="API_ACKNOWLEDGED" or not 0<=(now-stamp).total_seconds()<=86400 or not 0<=(stamp-snap).total_seconds()<=18000 or type(x.get("accepted_messages")) is not int or not 1<=x["accepted_messages"]<=100 or not re.fullmatch(r"[0-9]{1,24}",str(x.get("run_id",""))):raise ValueError("receipt")
+        return {k:x[k] for k in ("status","acknowledged_at","snapshot_at","accepted_messages","run_id")}
+    except Exception:return {"status":"UNVERIFIED"}
+
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--output",default="atlas_state.jev.json")
     p.add_argument("--self-test",action="store_true")
     p.add_argument("--oos-dir",default=None)
+    p.add_argument("--report-receipt",default=None)
     p.add_argument("--validate-site",default=None)
     p.add_argument("--replicate-site",default=None)
     p.add_argument("--validate-live",default=None)
@@ -828,7 +881,7 @@ def main():
     elif args.validate_live:validate_site(args.validate_live,live=True)
     elif args.self_test:self_test()
     else:
-        state=build(oos_path=args.oos_dir);emit(args.output,state)
+        state=build(oos_path=args.oos_dir);state["telegram_report"]=read_report_receipt(args.report_receipt,utc_now());emit(args.output,state)
         print("JEV 3.2 coverage:",json.dumps({"perpetual_venues":{v:sum(a["source"]==v for a in state["assets"]) for v in PERP_PROVIDERS},"spot_only":len(state.get("spot_fallback",[])),"fx_sources":{a["symbol"]:a.get("source") for a in state["iran"]["fx"]},"derivatives":state["derivatives"]["status"],"errors":state["errors"]},ensure_ascii=False))
         print("JEV:",state["status"],"perp:",len(state["assets"]),"top50:",state["top50"] is not None,"iran:",len(state["iran"]["items"]),"iran_source:",state["iran"]["source"],"fx:",len(state["iran"]["fx"]),"funds:",len(state["iran"]["funds"]),"iran_errors:",state["iran"]["errors"])
 

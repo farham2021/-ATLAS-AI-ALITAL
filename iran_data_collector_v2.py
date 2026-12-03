@@ -229,6 +229,8 @@ def brs_gold_currency_rows(data=None):
     # Missing provider rows remain missing; no synthetic rate is fabricated here.
     for code, sym, fa_tokens, en_tokens in (
         ("eur","EUR_IRR",("یورو",),("euro","eur")),
+        ("aed","AED_IRR",("درهم",),("uae dirham","aed")),
+        ("try","TRY_IRR",("لیر",),("turkish lira","try")),
         ("thb","THB_IRR",("بات","تایلند"),("thai baht","baht","thb")),
     ):
         raw=_brs_pick_currency(currency,code,fa_tokens,en_tokens)

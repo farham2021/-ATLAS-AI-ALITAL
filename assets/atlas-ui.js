@@ -40,12 +40,12 @@ window.atlasDeskPublic=async(path)=>{
  const missing=(reason)=>reply({status:"UNAVAILABLE",error:reason},503);
  try{
   const s=await state();
-  const spot=(s.top50?.items||[]).map(x=>({symbol:x.symbol,price:x.price_usd,captured_at:x.price_at,source:x.price_source||"CoinGecko"}));
+  const spot=[...(s.top50?.items||[]),...(s.top50?.reserve_items||[])].map(x=>({symbol:x.symbol,price:x.price_usd,captured_at:x.price_at,source:x.price_source||"CoinGecko",rank:x.rank,reserve:x.reserve===true}));
   const metals=Object.values(s.metals||{}).filter(x=>["OK","STALE"].includes(x.status)).map(x=>({symbol:x.symbol,price:x.latest_price,unit:x.unit,captured_at:x.latest_at,source:x.source}));
   const cycles=Object.entries(s.reports||{}).map(([cycle,v])=>({cycle,completed_at:null,generated_at:v.generated_at,status:v.status}));
   const obs=s.observations||{}, observations=(obs.alerts||[]).filter(x=>fresh(x.timestamp,x.timeframe==="1h"||x.timeframe==="funding"?7200000:18000000));
   const ir=s.iran||{}, iran=Array.isArray(ir.items)?ir.items:[], fx=Array.isArray(ir.fx)?ir.fx:[];
-  const unavailable=[...(!iran.length?["Iran stocks"]:[]),...(!fx.length?["Iran FX"]:[]),...(spot.length<50?["crypto ranking"]:[])];
+  const unavailable=[...(!iran.length?["Iran stocks"]:[]),...(!fx.length?["Iran FX"]:[]),...((s.top50?.items?.length||0)<50?["crypto ranking"]:[])];
   if(key==="/api/crypto-top50-levels")return s.top50?reply(s.top50):missing("Top50 unavailable");
   if(key==="/api/quant-symbols"){const symbols=(s.assets||[]).map(a=>({symbol:a.symbol,has4h:true,has1d:false}));return reply({symbols,count:symbols.length});}
   if(key==="/api/quant-v4")return reply({status:"INSUFFICIENT_DATA",reason:"Full 4H/1D Quant v4 history not included in JEV",available_4h:null,available_1d:null});
@@ -59,11 +59,11 @@ window.atlasDeskPublic=async(path)=>{
   if(key==="/api/overview"){
    const mtf=(s.assets||[]).filter(a=>Number.isFinite(a.price)&&Number.isFinite(a.ema200)&&fresh(a.candle_closed_at,5*3600000)).map(a=>({symbol:a.symbol,h4:a.price>a.ema200?"BULLISH":a.price<a.ema200?"BEARISH":"NEUTRAL",h1:a.h1_trend==="UNKNOWN"?null:a.h1_trend,d1:a.d1_trend==="UNKNOWN"?null:a.d1_trend,timestamp:a.candle_closed_at,timeframes:a.timeframes||{},source:a.source,market:"PERPETUAL_4H",rsi:a.rsi,ema200:a.ema200,mtf_aligned:a.mtf_aligned??null,fr_pct:a.fr_pct??null,oi_usd:a.oi_usd??null,crowding:a.crowding||"UNKNOWN"}));
    const deep=(s.reports?.DEEP4H?.rows||[]).map(a=>({...a,asset_group:"PERPETUAL_4H_RESEARCH",confidence:null,decision_state:"RESEARCH_ONLY"}));
-   return reply({status:unavailable.length?"DEGRADED":"OK",unavailable_sources:unavailable,checked_at:s.ts_utc,cycles,alerts:[],research_alerts:observations,perp_count:(s.assets||[]).length,spot_count:spot.length,observations:obs,snapshot_status:s.status,crypto:spot,iran,iran_status:ir.status,iran_source:ir.source,iran_fx:fx,iran_funds:ir.funds||[],metals:[...metals,...fx],mtf,deep,opportunities:[]});
+   return reply({status:unavailable.length?"DEGRADED":"OK",unavailable_sources:unavailable,checked_at:s.ts_utc,cycles,alerts:[],research_alerts:observations,perp_count:(s.assets||[]).length,spot_count:spot.length,top50_count:s.top50?.items?.length||0,observations:obs,snapshot_status:s.status,crypto:spot,iran,iran_status:ir.status,iran_source:ir.source,iran_fx:fx,iran_funds:ir.funds||[],metals:[...metals,...fx],mtf,deep,opportunities:[]});
   }
   if(key==="/api/iran-funds")return iran.length?reply({status:ir.status,items:ir.funds||[],latest_at:ir.retrieved_at,source:ir.source}):missing("Iran funds unavailable");
   if(key==="/api/iran-market")return iran.length||fx.length?reply(ir):missing("Iran market unavailable");
-  if(key==="/api/status")return reply({status:"DEGRADED",snapshot_status:s.status,checked_at:s.ts_utc,cycles,alerts:[],research_alerts:observations,production_status:"UNVERIFIED",source:"JEV public snapshot; production status unavailable"});
+  if(key==="/api/status")return reply({status:"DEGRADED",snapshot_status:s.status,checked_at:s.ts_utc,cycles,alerts:[],research_alerts:observations,production_status:"UNVERIFIED",telegram_report:s.telegram_report||{status:"UNVERIFIED"},source:"JEV public snapshot; production status unavailable"});
   if(key==="/api/metals-analysis")return reply(await window.atlasJevMetal(url.searchParams.get("symbol")||"XAUUSD"));
   if(key==="/api/us-markets")return s.us?reply(s.us):missing("US catalog unavailable");
   if(key==="/api/crypto-news"){
@@ -111,7 +111,7 @@ function render(data){
    }
    if(document.getElementById("jev-status")){
      const td=document.createElement("td"),btn=document.createElement("button");btn.type="button";btn.textContent="Chart / Calc";
-     btn.onclick=()=>{const stillValid=valid&&fresh(a.candle_closed_at,5*3600000);window.atlasJevSelect((({OKX_SWAP:"OKX",BYBIT_LINEAR:"BYBIT",BINANCE_FAPI:"BINANCE"})[a.source]||"OKX")+":"+a.symbol+"USDT.P",stillValid?a.side:"WAIT",a.entry,a.sl,a.tp2)};
+     btn.onclick=()=>{const stillValid=valid&&fresh(a.candle_closed_at,5*3600000);window.atlasJevSelect((({OKX_SWAP:"OKX",BYBIT_LINEAR:"BYBIT",GATE_USDT:"GATEIO",BINANCE_FAPI:"BINANCE"})[a.source]||"OKX")+":"+a.symbol+"USDT.P",stillValid?a.side:"WAIT",a.entry,a.sl,a.tp2)};
      td.append(btn);row.append(td)
    }
    body.append(row);
