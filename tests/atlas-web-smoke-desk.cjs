@@ -29,15 +29,17 @@ else (async()=>{
   // A valid but expired envelope must fail closed with the real timestamp.
   const env=JSON.parse(fixture()),old=JSON.parse(env.payload);old.ts_utc=new Date(Date.now()-7*3600000).toISOString();
   env.payload=JSON.stringify(old);env.sha256=createHash('sha256').update(env.payload).digest('hex');
-  await page.route('**/atlas_state.jev.json',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(env)}));
+  let expired=true;
+  await page.route('**/atlas_state.jev.json',r=>r.fulfill({status:200,contentType:'application/json',body:expired?JSON.stringify(env):fixture()}));
   await page.reload({waitUntil:'domcontentloaded'});
   await page.waitForFunction(()=>document.querySelector('#notice').textContent.includes('JEV stale'));
   assert((await page.locator('#notice').innerText()).includes(old.ts_utc));
   assert.equal(await page.locator('#jev-mtf-matrix tr[data-symbol]').count(),0);
-  await page.unroute('**/atlas_state.jev.json');
+  expired=false;
   await page.locator('#refresh').click();
   await page.waitForFunction(()=>document.querySelectorAll('#cryptolist .row').length===50);
   assert(!((await page.locator('#notice').innerText()).includes('JEV stale')));
+  await page.unroute('**/atlas_state.jev.json');
 
   // Exercise missing canonical path using the identical desk copy, not a network fallback.
   await page.route('**/atlas_state.jev.json',r=>new URL(r.request().url()).pathname==='/atlas_state.jev.json'?r.fulfill({status:404,body:'missing canonical fixture'}):r.continue());

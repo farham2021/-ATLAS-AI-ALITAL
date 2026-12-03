@@ -28,9 +28,11 @@ async function state(){
    if(!fresh(data.ts_utc,5*3600000))throw Error("JEV stale — snapshot UTC: "+String(data.ts_utc||"unknown"));
    return data;
  })();
- try{return await pending}catch(e){pending=null;throw e}
+ const request=pending;
+ try{return await request}catch(e){if(pending===request)pending=null;throw e}
 }
 window.atlasJevState=state;
+window.atlasResetJev=()=>{pending=null;checked=0;};
 // Explicit same-origin public-data adapter for Market Desk; never forwards an unknown path.
 window.atlasDeskPublic=async(path)=>{
  const url=new URL(path,"https://atlas.invalid"), key=url.pathname;
