@@ -399,13 +399,172 @@ def brs_exact_quotes(raw,now):
             out.append({"symbol":symbol,"price":irr,"captured_at":iso(dt.datetime.fromtimestamp(ts,UTC)),"payload":{"unit_canonical":"IRR","provider":"BRSAPI","source_symbol":native,"method":"provider quote; cash/free-market classification unverified" if native=="USD" else "exact BRSAPI market symbol","timestamp_type":"provider time_unix","pct":num(r.get("change_percent"))}})
     return out,rejected
 
+# Public equity market feed: exact symbol identities; no inferred instrument codes.
+IRAN_STOCKS=("فولاد","فملی","شپنا","وبملت","خودرو","خساپا","شستا","وتجارت","وبصادر","فارس")
+IRAN_GOLD_FUNDS=("عیار","طلا","کهربا","زر","مثقال","گنج","گوهر","زرفام","تابش","جواهر","ناب")
+IRAN_EQUITY_FUNDS=("آگاس","آساس","کاریس","دارا یکم","پالایش","اهرم","توان")
+# Lotus gold fund trades under طلا, not necessarily under لوتوس.
+IRAN_TARGETS=IRAN_STOCKS+IRAN_GOLD_FUNDS+IRAN_EQUITY_FUNDS
+TSE_CDN="https://cdn.tsetmc.com/api/"
+def tse_norm(v):
+    import unicodedata
+    return " ".join(unicodedata.normalize("NFKC",str(v or "")).replace("ي","ی").replace("ك","ک").replace("\u200c"," ").strip().split())
+
+def tse_pick(x,*names):
+    for k in names:
+        if x.get(k) is not None and x.get(k)!="":return x[k]
+    return None
+
+def tse_positive(x,*names):
+    for k in names:
+        v=num(x.get(k))
+        if v is not None and v>0:return v
+    return None
+
+def tse_exchange_time(x,now):
+    from zoneinfo import ZoneInfo
+    try:
+        d=str(int(tse_pick(x,"dEven","deven")));h=int(tse_pick(x,"hEven","heven"))
+        stamp=dt.datetime.strptime(d+str(h).zfill(6),"%Y%m%d%H%M%S").replace(tzinfo=ZoneInfo("Asia/Tehran")).astimezone(UTC)
+        if not -300<=(now-stamp).total_seconds()<=366*86400:return None
+        return iso(stamp)
+    except (ValueError,TypeError,OverflowError):return None
+
+def tse_fund_type(sym,label):
+    if sym in IRAN_GOLD_FUNDS or ("صندوق" in label and any(s in label for s in ("طلا","سکه","شمش"))):return "GOLD"
+    if sym in IRAN_EQUITY_FUNDS or ("صندوق" in label and any(s in label for s in ("سهامی","سهام","اهرم"))):return "EQUITY"
+    if "صندوق" in label or "سرمایه گذاری قابل معامله" in label:return "ETF_UNCLASSIFIED"
+    return None
+
+def tse_quote(x,now,identity=None):
+    if not isinstance(x,dict):return None
+    ident=identity or x.get("instrument") or x
+    if not isinstance(ident,dict):return None
+    sym=tse_norm(tse_pick(ident,"lVal18AFC","lva","l18","symbol"))
+    name=tse_norm(tse_pick(ident,"lVal30","lvc","l30","name"))
+    code=str(tse_pick(ident,"insCode","ins_code") or tse_pick(x,"insCode","ins_code") or "")
+    raw_code=tse_pick(x,"insCode","ins_code")
+    if raw_code is not None and str(raw_code)!=code:return None
+    if not sym or not re.fullmatch(r"[0-9]{10,20}",code):return None
+    last=tse_positive(x,"pDrCotVal","pdv","pl");close=tse_positive(x,"pClosing","pcl","pc");p=last or close
+    if p is None:return None
+    y=tse_positive(x,"priceYesterday","pYesterday","py")
+    stamp=tse_exchange_time(x,now)
+    age=(now-dt.datetime.fromisoformat(stamp)).total_seconds() if stamp else None
+    quote_status="TIME_UNVERIFIED" if age is None else "LAST_SESSION" if age<=7*86400 else "STALE"
+    fund=tse_fund_type(sym,name)
+    row={"symbol":sym,"name":name or sym,"ins_code":code,"price":p,"unit":"IRR","price_toman":p/10,"price_kind":"LAST_TRADE" if last else "CLOSING","closing_price":close,"pct":round((p/y-1)*100,4) if y else None,"volume":num(tse_pick(x,"qTotTran5J","qtj","tvol")),"trade_value":num(tse_pick(x,"qTotCap","qtc","tval")),"captured_at":stamp or iso(now),"retrieved_at":iso(now),"quote_at":stamp,"timestamp_type":"exchange dEven/hEven (Asia/Tehran)" if stamp else "retrieved_at; exchange trade time unverified","quote_status":quote_status,"source":"TSETMC","is_fund":bool(fund)}
+    if fund:row.update(fund_type=fund,nav=None,nav_status="NOT_QUERIED")
+    return row
+
+def fetch_iran_bourse_symbols(now,provider):
+    """Bulk TSETMC first, then exact search/quote for missing target symbols.
+    Existing authenticated BRSAPI collector is fallback per symbol, not all-or-nothing.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+    errors={}; rows={}; duplicates=set()
+    def read(path,params=None):
+        url=TSE_CDN+path+("?" + urllib.parse.urlencode(params) if params else "")
+        return provider.http_json(url,timeout=10,retries=1)
+    def add(r):
+        if not r:return
+        s=r["symbol"]
+        if s in duplicates:return
+        old=rows.get(s)
+        if old and old.get("ins_code") and r.get("ins_code") and old["ins_code"]!=r["ins_code"]:
+            duplicates.add(s);rows.pop(s,None);return
+        if not old or (r.get("quote_at") and (not old.get("quote_at") or r["quote_at"]>old["quote_at"])):rows[s]=r
+    params={"market":0,"showTraded":"false","withBestLimits":"false","hEven":0,"RefID":0}
+    params.update({f"paperTypes[{i}]":i+1 for i in range(9)})
+    try:
+        raw=read("ClosingPrice/GetMarketWatch",params)
+        records=raw.get("marketwatch",[]) if isinstance(raw,dict) else []
+        if not isinstance(records,list):raise ValueError("marketwatch schema")
+        for r in records:add(tse_quote(r,now))
+        if not rows:errors["TSETMC_MARKETWATCH"]="NO_VALID_ROWS"
+    except Exception as exc:errors["TSETMC_MARKETWATCH"]=type(exc).__name__
+    def one(sym):
+        try:
+            raw=read("Instrument/GetInstrumentSearch/"+urllib.parse.quote(sym,safe=""))
+            found=raw.get("instrumentSearch",[]) if isinstance(raw,dict) else []
+            exact=[r for r in found if isinstance(r,dict) and tse_norm(r.get("lVal18AFC"))==sym and re.fullmatch(r"[0-9]{10,20}",str(r.get("insCode","")))]
+            # Multiple exact instruments: accept unique latest identity date only.
+            if not exact:return sym,None,"SYMBOL_NOT_FOUND"
+            recent=max(num(r.get("lastDate")) or 0 for r in exact)
+            exact=[r for r in exact if (num(r.get("lastDate")) or 0)==recent]
+            if len({str(r["insCode"]) for r in exact})!=1:return sym,None,"AMBIGUOUS_IDENTITY"
+            identity=exact[0];code=str(identity["insCode"])
+            q=read("ClosingPrice/GetClosingPriceInfo/"+code)
+            r=tse_quote(q.get("closingPriceInfo"),now,identity) if isinstance(q,dict) else None
+            return sym,r,None if r else "NO_VALID_QUOTE"
+        except Exception as exc:return sym,None,type(exc).__name__
+    missing=[s for s in IRAN_TARGETS if s not in rows or rows[s]["quote_status"] in ("STALE","TIME_UNVERIFIED")]
+    # If bulk unavailable, probe once before launching the rest; avoids many calls on blocked network.
+    if not rows and missing:
+        s,r,error=one(missing[0]);add(r)
+        if error:errors["TSETMC_TARGET_PROBE"]=error
+        missing=missing[1:] if r else []
+    if missing:
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            for s,r,error in pool.map(one,missing):
+                add(r)
+                if error:errors["TSETMC:"+s]=error
+    # Keep all priority instruments and funds before applying cap to general board.
+    # BRS uses existing server-only credentials and provider contract; no key in JEV.
+    needs_brs=len(rows)<250 or any(s not in rows or rows[s]["quote_status"]=="STALE" for s in IRAN_TARGETS)
+    if provider.BRS and needs_brs:
+        try:
+            fallback=provider.brs_tse_rows(limit=None) or []
+            for r in fallback:
+                s=tse_norm(r.get("symbol"));p=num(r.get("price"));meta=r.get("payload") or {}
+                if not s or s=="TSE_MARKET" or p is None or p<=0 or s in rows:continue
+                label=tse_norm(meta.get("name")) or s;fund=tse_fund_type(s,label)
+                if not fund and meta.get("is_fund_hint"):fund="ETF_UNCLASSIFIED"
+                out={"symbol":s,"name":label,"price":p,"price_toman":p/10,"unit":"IRR","price_kind":"LAST_OR_CLOSING","closing_price":num(meta.get("close")),"pct":num(meta.get("pct")),"volume":num(meta.get("volume")),"trade_value":num(r.get("value")),"real_buyer_power":num(meta.get("real_buyer_power")),"source":"BRSAPI_TSETMC","captured_at":iso(now),"retrieved_at":iso(now),"quote_at":None,"quote_status":"TIME_UNVERIFIED","timestamp_type":"retrieved_at; exchange trade time unverified","is_fund":bool(fund)}
+                if fund:out.update(fund_type=fund,nav=None,nav_status="NOT_QUERIED")
+                rows[s]=out
+            if not fallback:errors["BRSAPI_TSETMC"]="NO_VALID_ROWS"
+        except Exception as exc:errors["BRSAPI_TSETMC"]=type(exc).__name__
+    elif needs_brs:errors["BRSAPI_TSETMC"]="KEY_NOT_CONFIGURED"
+    if duplicates:errors["TSETMC_DUPLICATE_IDENTITIES"]=sorted(duplicates)
+    priority=[rows[s] for s in IRAN_TARGETS if s in rows]
+    rest=sorted((r for s,r in rows.items() if s not in IRAN_TARGETS),key=lambda r:(not r["is_fund"],-(r.get("trade_value") or 0),r["symbol"]))
+    items=(priority+rest)[:350]
+    funds=[r for r in items if r["is_fund"]]
+    available={r["symbol"] for r in items}
+    counts={source:sum(r["source"]==source for r in items) for source in ("TSETMC","BRSAPI_TSETMC")}
+    coverage={"requested":list(IRAN_TARGETS),"missing":[s for s in IRAN_TARGETS if s not in available],"source_counts":counts,"stocks":len(items)-len(funds),"funds":len(funds),"time_unverified":sum(r["quote_status"]=="TIME_UNVERIFIED" for r in items),"stale":sum(r["quote_status"]=="STALE" for r in items),"note":"طلا = صندوق طلای لوتوس؛ NAV not queried; quote timestamps may be unverified."}
+    return items,funds,errors,coverage
+
+def iran_bourse_self_test():
+    from types import SimpleNamespace
+    now=dt.datetime(2026,12,3,10,tzinfo=UTC)
+    a={"lva":"فولاد","lvc":"فولاد مباركه","insCode":"12345678901234567","pdv":2500,"pcl":2400,"py":2000,"qtj":10,"qtc":25000,"dEven":20261203,"hEven":123000}
+    r=tse_quote(a,now)
+    assert r["price_toman"]==250 and r["pct"]==25 and r["quote_at"]=="2026-12-03T09:00:00+00:00"
+    assert tse_quote({**a,"pdv":0,"pcl":2000},now)["price_kind"]=="CLOSING"
+    assert tse_quote({**a,"dEven":None},now)["quote_status"]=="TIME_UNVERIFIED"
+    assert tse_quote({**a,"insCode":"123"},now) is None
+    def read(url,**kw):
+        if "GetMarketWatch" in url:return {"marketwatch":[a]}
+        return {"instrumentSearch":[]}
+    b={"symbol":"عيار","price":15000,"payload":{"name":"صندوق طلا","pct":1}}
+    p=SimpleNamespace(BRS="fixture",http_json=read,brs_tse_rows=lambda **kw:[b])
+    items,funds,errors,coverage=fetch_iran_bourse_symbols(now,p)
+    assert len(items)==2 and funds[0]["symbol"]=="عیار" and funds[0]["source"]=="BRSAPI_TSETMC"
+    assert coverage["source_counts"]=={"TSETMC":1,"BRSAPI_TSETMC":1}
+    assert "فملی" in coverage["missing"] and funds[0]["nav"] is None
+
 def iran_snapshot(now, provider=None):
     """Reuse public collectors only. No DB reads/writes; no raw vendor records or keys."""
     public_build=provider is None
     if provider is None:
         import iran_data_collector_v2 as provider
-    rows=[]; fx=[]; funds=[]; errors={}; source=None
-    for name,fetch in (("BRSAPI",provider.brs_tse_rows),("TSETMC",provider.tsetmc)):
+    rows=[]; fx=[]; funds=[]; errors={}; source=None; bourse_coverage=None
+    if public_build:
+        rows,funds,errors,bourse_coverage=fetch_iran_bourse_symbols(now,provider)
+        source="+".join(s for s,n in bourse_coverage["source_counts"].items() if n) or None
+    for name,fetch in (() if public_build else (("BRSAPI",provider.brs_tse_rows),("TSETMC",provider.tsetmc))):
         try:
             if name=="BRSAPI" and not provider.BRS:continue
             raw=fetch() or []
@@ -439,7 +598,7 @@ def iran_snapshot(now, provider=None):
         except Exception as exc:errors["FX"]=type(exc).__name__
     else:errors["FX"]="BRSAPI_FX_PUBLICATION_DISABLED" if public_build else "BRSAPI_KEY_UNAVAILABLE"
     if not fx:errors.setdefault("FX","NO_VALID_UNIT_AND_SYMBOL_ROWS")
-    return {"status":"OK" if rows else "UNAVAILABLE","source":source,"items":rows,"funds":funds,"fx":fx,"fx_status":"OK" if fx else "UNAVAILABLE","retrieved_at":iso(now),"errors":errors,"coverage":"up to 250 most active symbols from existing collector; not entire exchange"}
+    return {"status":"OK" if rows else "UNAVAILABLE","source":source,"items":rows,"funds":funds,"fx":fx,"fx_status":"OK" if fx else "UNAVAILABLE","retrieved_at":iso(now),"errors":errors,"coverage":"up to 350 priority, fund and most active symbols; not entire exchange","bourse_coverage":bourse_coverage}
 
 def build_radar_and_reports(assets, metals, iran, now):
     """Research radar based on observed values, not probabilities or confirmed signals."""
@@ -951,6 +1110,7 @@ def validate_site(base, *, live=False):
 
 def self_test():
     iran_intrinsic_self_test()
+    iran_bourse_self_test()
     tgju_self_test()
     track_self_test()
     from unittest.mock import patch

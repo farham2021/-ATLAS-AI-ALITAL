@@ -289,7 +289,7 @@ def brs_commodity_rows():
             out.append({"captured_at":ts,"symbol":sym,"asset":asset,"price":p,"payload":{"provider":"brsapi_commodity","source_name":name,"price":p,"unit":unit,"raw":clean_raw(x)}})
     return out
 
-def brs_tse_rows(status=None):
+def brs_tse_rows(status=None,limit=250):
     """Read BrsApi AllSymbols using tolerant field mapping.
 
     If the provider schema changes, return [] but emit safe diagnostics rather
@@ -441,7 +441,7 @@ def brs_tse_rows(status=None):
     }
     return [summary]+sorted(
         rows,key=lambda r:r.get("value") or 0,reverse=True
-    )[:250]
+    )[:limit]
 
 def brs_fund_rows(tse_rows, status=None):
     """Persist ETF market-price snapshots from AllSymbols.
