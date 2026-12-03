@@ -114,25 +114,48 @@ def spot_fallback(symbols,ranking,now,read=get):
     return list(found.values())
 
 def top50(now, read=get):
-    key=os.getenv("COINGECKO_API_KEY","").strip()
     params={"vs_currency":"usd","order":"market_cap_desc","per_page":50,"page":1,"sparkline":"false","price_change_percentage":"24h"}
     rows=cg_market_rows(params,read)
-    if not isinstance(rows,list) or len(rows)!=50:
-        raise ValueError("incomplete ranking")
-    result=[]
-    ids=set()
-    for i,x in enumerate(rows):
-        symbol=str(x.get("symbol","")).upper()
-        cid=str(x.get("id",""))
-        p=num(x.get("current_price"))
-        rank=x.get("market_cap_rank")
-        updated=dt.datetime.fromisoformat(str(x.get("last_updated","")).replace("Z","+00:00"))
-        age=(now-updated).total_seconds()
-        if not cid or cid in ids or not re.fullmatch(r"[A-Z0-9._-]{1,24}",symbol) or p is None or p<=0 or type(rank) is not int or rank<1 or not -300<=age<=3600:
-            raise ValueError("invalid or stale ranking")
-        ids.add(cid)
-        result.append({"rank":i+1,"id":cid,"symbol":symbol,"name":str(x.get("name",symbol))[:100],"price_usd":p,"market_cap_rank":rank,"price_change_24h":num(x.get("price_change_percentage_24h")),"decision":"WAIT","direction":None,"entry":None,"sl":None,"tp1":None,"tp2":None,"rr":None,"reasons":["Public spot price only; no verified canonical spot setup in this independent feed."],"signal_at":None,"price_source":"CoinGecko","price_at":iso(updated),"signal_source":None,"chart":"https://www.tradingview.com/chart/?symbol="+urllib.parse.quote("BINANCE:"+symbol+"USDT",safe="")})
-    return {"checked_at":iso(now),"ranking_source":"CoinGecko","timeframe":"4h","signal_data_available":False,"items":result,"eligible":0,"paper_only":True,"method":"Spot ranking only; separate venue-labelled perpetual research below."}
+    result=[];ids=set();ranks=set();rejected={}
+    for i,x in enumerate(rows[:50]):
+        try:
+            symbol=str(x.get("symbol","")).upper();cid=str(x.get("id",""));p=num(x.get("current_price"));rank=x.get("market_cap_rank")
+            updated=dt.datetime.fromisoformat(str(x.get("last_updated","")).replace("Z","+00:00"))
+            age=(now-updated).total_seconds()
+            if not cid or cid in ids or not re.fullmatch(r"[A-Z0-9._-]{1,24}",symbol) or p is None or p<=0 or type(rank) is not int or not 1<=rank<=50 or rank in ranks or not -300<=age<=3600:raise ValueError("invalid row")
+            ids.add(cid);ranks.add(rank)
+            result.append({"rank":rank,"id":cid,"symbol":symbol,"name":str(x.get("name",symbol))[:100],"price_usd":p,"market_cap_rank":rank,"price_change_24h":num(x.get("price_change_percentage_24h")),"decision":"WAIT","direction":None,"entry":None,"sl":None,"tp1":None,"tp2":None,"rr":None,"reasons":["Public spot price only; no verified canonical spot setup in this independent feed."],"signal_at":None,"price_source":"CoinGecko","price_at":iso(updated),"signal_source":None,"chart":None})
+        except (ValueError,TypeError,AttributeError,OverflowError):
+            rejected[str(i+1)]="INVALID_OR_STALE_ROW"
+    if not result:raise ValueError("no valid ranking rows")
+    result.sort(key=lambda x:x["rank"])
+    return {"checked_at":iso(now),"ranking_source":"CoinGecko","status":"OK" if len(result)==50 else "PARTIAL","missing_ranks":sorted(set(range(1,51))-ranks),"rejected":rejected,"timeframe":"4h","signal_data_available":False,"items":result,"eligible":0,"paper_only":True,"method":"Spot ranking only; separate venue-labelled perpetual research below."}
+
+def public_observations(assets,liquidity,now):
+    """Research only. WATCH is not a trigger or an executable setup."""
+    def recent(t,hours):
+        try:return -300<=(now-dt.datetime.fromisoformat(t.replace("Z","+00:00"))).total_seconds()<=hours*3600
+        except (ValueError,TypeError,AttributeError):return False
+    candidates=[];watch=[];alerts=[]
+    for a in assets:
+        if not recent(a.get("candle_closed_at"),5):continue
+        side=a.get("side");e,sl,t1,t2=[num(a.get(k)) for k in ("entry","sl","tp1","tp2")]
+        valid=all(v is not None and v>0 for v in (e,sl,t1,t2)) and (sl<e<t1<t2 if side=="LONG" else t2<t1<e<sl if side=="SHORT" else False)
+        base={k:a.get(k) for k in ("symbol","source","price","rsi","d1_trend","h4_trend","candle_closed_at","mtf_aligned")}
+        if valid and abs(t2-e)/abs(e-sl)>=2:
+            candidates.append({**base,"side":side,"status":"RESEARCH_ONLY","entry":e,"sl":sl,"tp1":t1,"tp2":t2})
+        elif side=="WAIT" and num(a.get("rsi")) is not None:
+            watch.append({**base,"side":"WATCH","status":"OBSERVATION_ONLY","note":"No confirmed trigger; RSI context only"})
+        fr=num(a.get("fr_pct"))
+        if a.get("crowding") in ("CROWDED_LONG","CROWDED_SHORT") and fr is not None and recent(a.get("funding_observed_at"),2):
+            alerts.append({"symbol":a["symbol"],"type":a["crowding"],"source":a.get("derivatives_source"),"timestamp":a["funding_observed_at"],"timeframe":"funding","fr_pct":fr,"status":"OBSERVED","delivery":"UNVERIFIED"})
+    for r in liquidity.get("items",[]):
+        tf=r.get("timeframe")
+        if r.get("alert") is not True or tf not in ("1h","4h") or not recent(r.get("candle_close"),2 if tf=="1h" else 5):continue
+        if r.get("direction") not in ("LONG","SHORT"):continue
+        alerts.append({"symbol":r["symbol"],"type":"LIQUIDITY_"+str(r.get("status")),"source":r.get("venue"),"timestamp":r["candle_close"],"timeframe":tf,"direction":r["direction"],"status":"OBSERVED","delivery":"UNVERIFIED"})
+    watch.sort(key=lambda x:(-abs(x["rsi"]-50),x["symbol"]))
+    return {"candidates":candidates,"watch":watch[:5],"alerts":alerts,"status":"OBSERVED","method":"Watch ranked by RSI deviation only, not entry proximity or probability."}
 
 PERP_PROVIDERS=("OKX_SWAP","BYBIT_LINEAR","BINANCE_FAPI")
 def perp_instrument(symbol,source):
@@ -585,6 +608,7 @@ def build(now=None,read=get,macro_fn=collect_macro_snapshot,news_fn=news_snapsho
     errors={}
     try:
         ranking=top50(now,read)
+        if ranking.get('status')=='PARTIAL':errors['top50']='PARTIAL'
     except Exception as exc:
         ranking=None
         errors["top50"]=type(exc).__name__
@@ -639,7 +663,8 @@ def build(now=None,read=get,macro_fn=collect_macro_snapshot,news_fn=news_snapsho
             if value["status"]!="OK":errors["mtf:"+row["symbol"]+":"+name]=value["status"]
     assets.sort(key=lambda r:(0 if r["side"]!="WAIT" and r["mtf_aligned"] is True else 1 if r["side"]!="WAIT" else 2,r["symbol"]))
     radar=build_radar_and_reports(assets,metals,iran,now)
-    return {"schema":VERSION,"engine_version":"3.2","derivatives":derivatives,"radar":radar,"reports":radar["cycles"],"iran":iran,"metals":metals,"us":us,"news":news,"liquidity":liquidity,"ts_utc":iso(now),"status":"PARTIAL" if errors else "OK","tokens_used":0,"supabase_reads":0,"market":"PERPETUAL_4H_RESEARCH","assets":assets,"spot_fallback":spot_fallback([s for s in WATCHLIST if s not in {a["symbol"] for a in assets}],ranking,utc_now() if live_clock else now,read),"top50":ranking,"macro":macro,"oos_baseline":read_oos(oos_path),"errors":errors}
+    observed=public_observations(assets,liquidity,utc_now() if live_clock else now)
+    return {"schema":VERSION,"engine_version":"3.2","observations":observed,"derivatives":derivatives,"radar":radar,"reports":radar["cycles"],"iran":iran,"metals":metals,"us":us,"news":news,"liquidity":liquidity,"ts_utc":iso(now),"status":"PARTIAL" if errors else "OK","tokens_used":0,"supabase_reads":0,"market":"PERPETUAL_4H_RESEARCH","assets":assets,"spot_fallback":spot_fallback([s for s in WATCHLIST if s not in {a["symbol"] for a in assets}],ranking,utc_now() if live_clock else now,read),"top50":ranking,"macro":macro,"oos_baseline":read_oos(oos_path),"errors":errors}
 
 def encode(state):
     # Store canonical JSON as text to avoid Python/JS number serialization differences.
@@ -676,7 +701,9 @@ def validate_snapshot(data, *, now=None, fixture=False):
         row=s["reports"].get(cycle)
         if not isinstance(row,dict) or row.get("status") not in ("SNAPSHOT_VIEW","NO_DATA") or not isinstance(row.get("rows"),list):raise ValueError("missing report "+cycle)
     ranking=s.get("top50")
-    if ranking is not None and (not isinstance(ranking,dict) or len(ranking.get("items",[]))!=50):raise ValueError("incomplete Top50")
+    if ranking is not None:
+        if not isinstance(ranking,dict) or not isinstance(ranking.get("items"),list) or not 1<=len(ranking["items"])<=50:raise ValueError("invalid Top50")
+        if len(ranking["items"])<50 and (ranking.get("status")!="PARTIAL" or sorted(ranking.get("missing_ranks",[]))!=sorted(set(range(1,51))-{x["rank"] for x in ranking["items"]})):raise ValueError("unlabelled partial ranking")
     if not isinstance(s["us"].get("symbols"),list) or not isinstance(s["macro"].get("events"),list):raise ValueError("missing catalog")
     return s
 
