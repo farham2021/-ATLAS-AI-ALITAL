@@ -58,6 +58,9 @@ else (async()=>{
   await page.locator('#futures').waitFor({state:'visible'});
   assert.equal(await page.locator('footer').count(),1);
   assert.match(await page.locator('footer').innerText(),/Paper Only/);
+  assert.equal(await page.locator('footer a[href="mailto:bunnytrader1980@gmail.com"]').count(),1);
+  assert.match(await page.locator('footer').innerText(),/bunnytrader1980@gmail\.com/);
+  assert.equal(await page.locator('footer a[href*="YourChannelID"], footer a[href*="YourSupportID"]').count(),0);
   for(const [group,ids] of Object.entries(groups)){
    await page.locator('#atlas-primary-nav button[data-group="'+group+'"]').click();
    assert.equal(await page.locator('#atlas-primary-nav button[data-group="'+group+'"]').getAttribute('aria-selected'),'true');
