@@ -117,6 +117,16 @@ jobs:
           if [[ "$run_id" =~ ^[0-9]+$ ]]; then
             gh run download "$run_id" --name atlas-futures-18m-research --dir /tmp/atlas-oos || echo 'Historical research artifact unavailable'
           fi
+      - name: Retrieve latest acknowledged paper report evidence
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/atlas-paper-receipt
+          run_id="$(gh run list --workflow atlas-paper-trade-setups.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty' || true)"
+          if [[ "$run_id" =~ ^[0-9]+$ ]]; then
+            gh run download "$run_id" --name atlas-paper-jev-evidence --dir /tmp/atlas-paper-receipt || echo 'Paper report evidence unavailable'
+          fi
       - name: Generate public JEV snapshot (no database or LLM)
         if: github.event_name != 'pull_request'
         env:
@@ -125,7 +135,7 @@ jobs:
           BRSAPI_KEY: ${{ secrets.BRSAPI_KEY }}
           COINGECKO_PRO_API_KEY: ${{ secrets.COINGECKO_PRO_API_KEY }}
         run: |
-          python atlas_core.py --output _site/atlas_state.jev.json --oos-dir /tmp/atlas-oos
+          python atlas_core.py --output _site/atlas_state.jev.json --oos-dir /tmp/atlas-oos --report-receipt /tmp/atlas-paper-receipt/telegram_report_status.json
           python atlas_core.py --replicate-site _site
       - name: Generate fail-closed CoinGlass derivatives snapshot
         if: github.event_name != 'pull_request'

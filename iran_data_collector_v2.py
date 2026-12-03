@@ -229,10 +229,14 @@ def brs_gold_currency_rows(data=None):
     # Missing provider rows remain missing; no synthetic rate is fabricated here.
     for code, sym, fa_tokens, en_tokens in (
         ("eur","EUR_IRR",("یورو",),("euro","eur")),
+        ("aed","AED_IRR",("درهم",),("uae dirham","aed")),
+        ("try","TRY_IRR",("لیر",),("turkish lira","try")),
         ("thb","THB_IRR",("بات","تایلند"),("thai baht","baht","thb")),
     ):
         raw=_brs_pick_currency(currency,code,fa_tokens,en_tokens)
         if raw:
+            blob=_brs_norm_text(raw)
+            if any(t in blob for t in ("نیما","مبادله","حواله","سنا","دولتی","رسمی","بانکی","توافقی","nima","sana","official","bank","remittance","exchange center")):continue
             p=_brs_toman_to_irr(raw.get("price"),raw.get("unit"))
             if p and p>0:
                 out.append({"captured_at":ts,"symbol":sym,"price":p,
