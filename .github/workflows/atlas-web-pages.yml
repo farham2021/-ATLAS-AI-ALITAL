@@ -5,6 +5,7 @@ on:
     types: [completed]
     branches: [main]
   schedule:
+    # Main cycle and conditional rescue; validated by atlas-unified-tests.yml.
     - cron: '17 * * * *'
     - cron: '47 * * * *'
   pull_request:

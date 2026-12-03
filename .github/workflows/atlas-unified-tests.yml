@@ -57,7 +57,7 @@ jobs:
               return {v['cron'] for v in docs[name]['on'].get('schedule',[])}
           manual_only={'atlas_early_risk.yml','atlas-live-market-collector.yml','atlas-research-walkforward.yml','atlas_watchdog.yml','iran_data_plane.yml','atlas-futures-v2-shadow.yml','atlas.yml'}
           expected={name:set() for name in manual_only}
-          expected.update({'atlas-historical-backfill.yml': {'37 3 * * *','11 */4 * * *'},'atlas-paper-trade-setups.yml': {'15 1,5,9,13,17,21 * * *'},'atlas-liquidity.yml': {'7,37 * * * *'},'atlas-web-pages.yml': {'5 * * * *'},'atlas-api-reliability.yml': {'37 */4 * * *'}})
+          expected.update({'atlas-historical-backfill.yml': {'37 3 * * *','11 */4 * * *'},'atlas-paper-trade-setups.yml': {'15 1,5,9,13,17,21 * * *'},'atlas-liquidity.yml': {'7,37 * * * *'},'atlas-web-pages.yml': {'17 * * * *','47 * * * *'},'atlas-api-reliability.yml': {'37 */4 * * *'}})
           for name in manual_only:
               assert 'workflow_dispatch' in docs[name]['on'],name
           for name,job in [('atlas-paper-trade-setups.yml','paper-setups'),('atlas-liquidity.yml','scan'),('atlas-web-pages.yml','build'),('atlas-historical-backfill.yml','daily-history'),('atlas-historical-backfill.yml','closed-ohlcv')]:
@@ -81,6 +81,16 @@ jobs:
           csv=next(s for s in risk['jobs']['csv-alerts']['steps'] if s.get('name')=='Live three-session digest')
           assert csv['if']=="github.event_name == 'schedule' || inputs.task == 'csv_live'"
           assert docs['atlas-web-pages.yml']['jobs']['deploy']['if'].startswith("github.ref == 'refs/heads/main'")
+          pages=docs['atlas-web-pages.yml']
+          plan=next(s for s in pages['jobs']['plan']['steps'] if s.get('id')=='decision')
+          assert plan['env']['TRIGGER_SCHEDULE']=="${{ github.event.schedule }}"
+          assert '"47 * * * *"' in plan['run'] and 'age>4500' in plan['run']
+          assert pages['jobs']['build']['needs']=='plan'
+          assert pages['jobs']['build']['if']=="needs.plan.outputs.refresh == 'true'"
+          assert pages['jobs']['sync-huggingface']['needs']=='deploy'
+          assert 'HF_TOKEN' not in yaml.dump(pages['jobs']['build'])
+          assert pages['concurrency']['cancel-in-progress']=='false'
+          assert 'SUPABASE_' not in yaml.dump(pages['jobs']['sync-huggingface'])
           print(f'Validated {len(docs)} workflow definitions and dispatch/schedule routing')
           PY
       - name: Run all pytest-discoverable tests
