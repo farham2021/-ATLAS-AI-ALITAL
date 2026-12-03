@@ -235,6 +235,8 @@ def brs_gold_currency_rows(data=None):
     ):
         raw=_brs_pick_currency(currency,code,fa_tokens,en_tokens)
         if raw:
+            blob=_brs_norm_text(raw)
+            if any(t in blob for t in ("نیما","مبادله","حواله","سنا","دولتی","رسمی","بانکی","توافقی","nima","sana","official","bank","remittance","exchange center")):continue
             p=_brs_toman_to_irr(raw.get("price"),raw.get("unit"))
             if p and p>0:
                 out.append({"captured_at":ts,"symbol":sym,"price":p,

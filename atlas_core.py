@@ -156,7 +156,7 @@ def public_observations(assets,liquidity,now):
         tf=r.get("timeframe")
         if r.get("alert") is not True or tf not in ("1h","4h") or not recent(r.get("candle_close"),2 if tf=="1h" else 5):continue
         if r.get("direction") not in ("LONG","SHORT"):continue
-        alerts.append({"symbol":r["symbol"],"type":"LIQUIDITY_"+str(r.get("status")),"source":r.get("venue"),"timestamp":r["candle_close"],"timeframe":tf,"direction":r["direction"],"status":"OBSERVED","delivery":"UNVERIFIED"})
+        alerts.append({"symbol":r["symbol"],"type":"LIQUIDITY_"+str(r.get("status")),"source":r.get("venue"),"timestamp":r["candle_close"],"timeframe":tf,"direction":r["direction"],"status":"OBSERVED","delivery":(r.get("delivery") or {}).get("status","UNVERIFIED"),"acknowledged_at":(r.get("delivery") or {}).get("acknowledged_at"),"delivery_run_id":(r.get("delivery") or {}).get("run_id")})
     watch.sort(key=lambda x:(-abs(x["rsi"]-50),x["symbol"]))
     return {"candidates":candidates,"watch":watch[:5],"alerts":alerts,"status":"OBSERVED","method":"Watch ranked by RSI deviation only, not entry proximity or probability."}
 
@@ -345,12 +345,24 @@ def liquidity_snapshot(now,read=get):
         rows=read("https://raw.githubusercontent.com/"+repository+"/atlas-market-feed/latest.json",{})
         if not isinstance(rows,list):raise ValueError("invalid feed")
         out=[]
+        receipts={}
+        try:
+            raw_receipts=read("https://raw.githubusercontent.com/"+repository+"/atlas-market-feed/public-receipts.json",{})
+            if isinstance(raw_receipts,dict):receipts=raw_receipts
+        except Exception:pass
         for r in rows[:200]:
             if not isinstance(r,dict) or r.get("timeframe") not in ("1h","4h") or not re.fullmatch(r"[A-Z0-9._-]{1,24}",str(r.get("symbol",""))):continue
             stamp=dt.datetime.fromisoformat(str(r.get("candle_close","")).replace("Z","+00:00"))
             if not -300<=(now-stamp).total_seconds()<=86400:continue
             d=r.get("details") or {};v=d.get("vwap") or {}
-            out.append({**{k:r.get(k) for k in ("symbol","venue","timeframe","candle_close","direction","status","quant_score","alert")},"details":{**{k:d.get(k) for k in ("event","action","trigger_level","invalidation","urgency")},"vwap":{"value":num(v.get("value"))}}})
+            key="|".join(str(r.get(k,"")) for k in ("venue","symbol","timeframe","candle_close"))
+            receipt=receipts.get(key,{})
+            accepted=None
+            try:
+                at=dt.datetime.fromisoformat(receipt["acknowledged_at"].replace("Z","+00:00"))
+                if receipt.get("status")=="API_ACKNOWLEDGED" and 0<=(now-at).total_seconds()<=86400 and stamp<=at and re.fullmatch(r"[0-9]{1,24}",str(receipt["run_id"])):accepted={"status":"API_ACKNOWLEDGED","acknowledged_at":receipt["acknowledged_at"],"run_id":receipt["run_id"]}
+            except (TypeError,KeyError,ValueError,AttributeError):pass
+            out.append({**{k:r.get(k) for k in ("symbol","venue","timeframe","candle_close","direction","status","quant_score","alert")},"delivery":accepted or {"status":"UNVERIFIED"},"details":{**{k:d.get(k) for k in ("event","action","trigger_level","invalidation","urgency")},"vwap":{"value":num(v.get("value"))}}})
         return {"status":"OK" if out else "EMPTY","items":out,"source":"ATLAS public market feed"}
     except Exception:return {"status":"UNAVAILABLE","items":[],"source":"ATLAS public market feed"}
 
@@ -746,6 +758,9 @@ def validate_snapshot(data, *, now=None, fixture=False):
     ranking=s.get("top50")
     if ranking is not None:
         if not isinstance(ranking,dict) or not isinstance(ranking.get("items"),list) or not 1<=len(ranking["items"])<=50:raise ValueError("invalid Top50")
+        if any(type(x.get("rank")) is not int or not 1<=x["rank"]<=50 for x in ranking["items"]) or len({x["rank"] for x in ranking["items"]})!=len(ranking["items"]):raise ValueError("invalid actual ranks")
+        reserve=ranking.get("reserve_items",[])
+        if not isinstance(reserve,list) or len(reserve)+len(ranking["items"])>50 or any(type(x.get("rank")) is not int or not 51<=x["rank"]<=60 or x.get("reserve") is not True for x in reserve):raise ValueError("invalid reserve ranking")
         if len(ranking["items"])<50 and (ranking.get("status")!="PARTIAL" or sorted(ranking.get("missing_ranks",[]))!=sorted(set(range(1,51))-{x["rank"] for x in ranking["items"]})):raise ValueError("unlabelled partial ranking")
     if not isinstance(s["us"].get("symbols"),list) or not isinstance(s["macro"].get("events"),list):raise ValueError("missing catalog")
     return s

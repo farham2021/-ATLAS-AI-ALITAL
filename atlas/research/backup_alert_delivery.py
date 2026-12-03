@@ -11,9 +11,12 @@ from atlas.research.liquidity_worker import message, send_telegram
 def git(root, *args):
     subprocess.run(["git","-C",str(root),*args],check=True)
 
-def checkpoint(root, state):
+def checkpoint(root, state, public=None):
     (root/"delivery.json").write_text(json.dumps(state,sort_keys=True,separators=(",",":")))
     git(root,"add","delivery.json")
+    if public is not None:
+        (root/"public-receipts.json").write_text(json.dumps(public,sort_keys=True,separators=(",",":")))
+        git(root,"add","public-receipts.json")
     git(root,"-c","user.name=ATLAS","-c","user.email=github-actions[bot]@users.noreply.github.com",
         "commit","-m","Checkpoint backup alert delivery")
     git(root,"push","origin","HEAD:refs/heads/atlas-market-feed")
@@ -24,6 +27,9 @@ def main():
     path=root/"delivery.json"
     previous=json.loads(path.read_text()) if path.exists() else {}
     now=time.time()
+    public_path=root/"public-receipts.json"
+    public_raw=json.loads(public_path.read_text()) if public_path.exists() else {}
+    public={k:v for k,v in public_raw.items() if isinstance(v,dict) and isinstance(v.get("at"),(int,float)) and v["at"]>=now-86400}
     state={k:v for k,v in previous.items() if v["at"]>=now-86400}
     destinations=set(filter(None,[os.getenv("TELEGRAM_CHAT_ID"),os.getenv("TELEGRAM_GROUP_CHAT_ID")]))
     if not destinations: raise RuntimeError("No configured destination")
@@ -42,7 +48,12 @@ def main():
             for key,_ in batch:
                 if result=="retry": del state[key]
                 else: state[key]["state"]=result
-            checkpoint(root,state)
+            if result=="sent":
+                stamp=time.time();run_id=os.getenv("GITHUB_RUN_ID","")
+                for _,r in batch:
+                    key="|".join(str(r[k]) for k in ("venue","symbol","timeframe","candle_close"))
+                    public[key]={"at":stamp,"acknowledged_at":datetime.fromtimestamp(stamp, __import__("datetime").timezone.utc).isoformat(),"status":"API_ACKNOWLEDGED","run_id":run_id}
+            checkpoint(root,state,public)
             if result!="sent": raise RuntimeError("Telegram backup delivery "+result)
             print("Telegram acknowledged",len(batch),"backup warnings")
             time.sleep(1.1)
