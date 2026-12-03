@@ -402,9 +402,15 @@ def brs_exact_quotes(raw,now):
 # Public equity market feed: exact symbol identities; no inferred instrument codes.
 IRAN_STOCKS=("فولاد","فملی","شپنا","وبملت","خودرو","خساپا","شستا","وتجارت","وبصادر","فارس")
 IRAN_GOLD_FUNDS=("عیار","طلا","کهربا","زر","مثقال","گنج","گوهر","زرفام","تابش","جواهر","ناب")
-IRAN_EQUITY_FUNDS=("آگاس","آساس","کاریس","دارا یکم","پالایش","اهرم","توان")
+IRAN_LEVERAGED_FUNDS=("اهرم","شتاب","موج","بیدار","جهش","توان")
+IRAN_FIXED_FUNDS=("کمند","اعتماد","کارا","یاقوت","افران","امین یکم","درین","کیان")
+IRAN_INDEX_FUNDS=("فیروزه","هم وزن","آرام","کاردان","وبازار","همسنگ")
+IRAN_SECTOR_FUNDS=("دارا یکم","پالایش")
+IRAN_EQUITY_FUNDS=("آگاس","آساس","کاریس")
+FUND_GROUPS={"FUND_GOLD":IRAN_GOLD_FUNDS,"FUND_LEVERAGED":IRAN_LEVERAGED_FUNDS,"FUND_FIXED":IRAN_FIXED_FUNDS,"FUND_INDEX":IRAN_INDEX_FUNDS,"FUND_SECTOR":IRAN_SECTOR_FUNDS,"FUND_EQUITY":IRAN_EQUITY_FUNDS}
+FUND_LABELS={"FUND_GOLD":"طلا","FUND_LEVERAGED":"اهرمی","FUND_FIXED":"درآمد ثابت","FUND_INDEX":"شاخصی","FUND_SECTOR":"بخشی / دولتی","FUND_EQUITY":"سهامی","ETF_UNCLASSIFIED":"سایر / نامشخص"}
 # Lotus gold fund trades under طلا, not necessarily under لوتوس.
-IRAN_TARGETS=IRAN_STOCKS+IRAN_GOLD_FUNDS+IRAN_EQUITY_FUNDS
+IRAN_TARGETS=IRAN_STOCKS+tuple(s for group in FUND_GROUPS.values() for s in group)
 TSE_CDN="https://cdn.tsetmc.com/api/"
 def tse_norm(v):
     import unicodedata
@@ -431,10 +437,17 @@ def tse_exchange_time(x,now):
     except (ValueError,TypeError,OverflowError):return None
 
 def tse_fund_type(sym,label):
-    if sym in IRAN_GOLD_FUNDS or ("صندوق" in label and any(s in label for s in ("طلا","سکه","شمش"))):return "GOLD"
-    if sym in IRAN_EQUITY_FUNDS or ("صندوق" in label and any(s in label for s in ("سهامی","سهام","اهرم"))):return "EQUITY"
-    if "صندوق" in label or "سرمایه گذاری قابل معامله" in label:return "ETF_UNCLASSIFIED"
-    return None
+    sym=tse_norm(sym);label=tse_norm(label)
+    for category,symbols in FUND_GROUPS.items():
+        if sym in symbols:return category
+    if "صندوق" not in label and "سرمایه گذاری قابل معامله" not in label:return None
+    if "اهرم" in label:return "FUND_LEVERAGED"
+    if any(s in label for s in ("طلا","سکه","شمش")):return "FUND_GOLD"
+    if any(s in label for s in ("درآمد ثابت","درامد ثابت","اوراق با درآمد")):return "FUND_FIXED"
+    if "شاخص" in label:return "FUND_INDEX"
+    if "بخشی" in label:return "FUND_SECTOR"
+    if any(s in label for s in ("سهامی","سهام")):return "FUND_EQUITY"
+    return "ETF_UNCLASSIFIED"
 
 def tse_quote(x,now,identity=None):
     if not isinstance(x,dict):return None
@@ -454,8 +467,68 @@ def tse_quote(x,now,identity=None):
     quote_status="TIME_UNVERIFIED" if age is None else "LAST_SESSION" if age<=7*86400 else "STALE"
     fund=tse_fund_type(sym,name)
     row={"symbol":sym,"name":name or sym,"ins_code":code,"price":p,"unit":"IRR","price_toman":p/10,"price_kind":"LAST_TRADE" if last else "CLOSING","closing_price":close,"pct":round((p/y-1)*100,4) if y else None,"volume":num(tse_pick(x,"qTotTran5J","qtj","tvol")),"trade_value":num(tse_pick(x,"qTotCap","qtc","tval")),"captured_at":stamp or iso(now),"retrieved_at":iso(now),"quote_at":stamp,"timestamp_type":"exchange dEven/hEven (Asia/Tehran)" if stamp else "retrieved_at; exchange trade time unverified","quote_status":quote_status,"source":"TSETMC","is_fund":bool(fund)}
-    if fund:row.update(fund_type=fund,nav=None,nav_status="NOT_QUERIED")
+    if fund:row.update(fund_type=fund,category=FUND_LABELS[fund],nav=None,nav_toman=None,bubble_pct=None,nav_status="NOT_QUERIED")
     return row
+
+def apply_redemption_nav(row,payload,now):
+    """IRR per unit, explicit redemption price and dated observation only."""
+    from zoneinfo import ZoneInfo
+    tz=ZoneInfo("Asia/Tehran")
+    etf=payload.get("etf") if isinstance(payload,dict) else None
+    if isinstance(etf,list):etf=etf[0] if len(etf)==1 else None
+    if not isinstance(etf,dict):return "NO_ETF_RECORD"
+    code=str(row.get("ins_code") or "")
+    returned=str(etf.get("insCode") or "")
+    if returned and returned!=code:return "IDENTITY_MISMATCH"
+    value=num(etf.get("pRedTran"))
+    if value is None or not 0<value<1e15:return "NO_REDEMPTION_NAV"
+    try:
+        date=dt.datetime.strptime(str(tse_pick(etf,"deven","dEven")),"%Y%m%d").date()
+        age=(now.astimezone(tz).date()-date).days
+        if age<0 or age>7:return "NAV_DATE_OUT_OF_RANGE"
+    except (ValueError,TypeError):return "NAV_DATE_INVALID"
+    stamp=tse_exchange_time(etf,now)
+    row.update(nav=value,nav_toman=value/10,nav_unit="IRR",nav_type="REDEMPTION",nav_source="TSETMC_ETF",nav_date=date.isoformat(),nav_at=stamp,nav_identity="RESPONSE_MATCHED" if returned else "REQUEST_BOUND")
+    # Same exchange day and timestamp proximity required for premium. NAV alone
+    # remains useful if board timestamp is not verifiable.
+    try:
+        quote=dt.datetime.fromisoformat(row["quote_at"])
+        if row.get("quote_status")!="LAST_SESSION" or quote.astimezone(tz).date()!=date or not 0<=age<=3:return "NAV_ONLY_QUOTE_TIME_MISMATCH"
+        if stamp and abs((quote-dt.datetime.fromisoformat(stamp)).total_seconds())>86400:return "NAV_ONLY_QUOTE_TIME_MISMATCH"
+        p=num(row.get("price"))
+        if p is None or p<=0:return "NAV_ONLY_NO_MARKET_PRICE"
+        row["bubble_pct"]=round(100*(p/value-1),4)
+        row["bubble_basis"]="same exchange date; not necessarily simultaneous; excludes fees"
+        return "AVAILABLE"
+    except (TypeError,ValueError,KeyError):return "NAV_ONLY_QUOTE_TIME_UNVERIFIED"
+
+def enrich_fund_nav(funds,now,read):
+    """Bounded public requests; prioritize all target funds, rotate other funds."""
+    candidates=[]
+    for row in funds:
+        row["nav_status"]="PENDING_ROTATION"
+        if not re.fullmatch(r"[0-9]{8,20}",str(row.get("ins_code") or "")):
+            row["nav_status"]="NO_INSCODE";continue
+        candidates.append(row)
+    priority=[r for r in candidates if r["symbol"] in IRAN_TARGETS]
+    other=[r for r in candidates if r["symbol"] not in IRAN_TARGETS]
+    cap=max(1,min(60,int(os.getenv("ATLAS_TSETMC_NAV_MAX_SYMBOLS","50")))) if os.getenv("ATLAS_TSETMC_NAV_MAX_SYMBOLS","50").isdigit() else 50
+    offset=(int(now.timestamp()//3600)*max(1,cap-len(priority)))%len(other) if other else 0
+    selected=(priority+other[offset:]+other[:offset])[:cap]
+    def one(row):
+        try:
+            payload=read("Fund/GetETFByInsCode/"+row["ins_code"])
+            row["nav_status"]=apply_redemption_nav(row,payload,now)
+        except Exception as exc:row["nav_status"]="FETCH_ERROR_"+type(exc).__name__
+        return row["nav_status"]
+    # Probe transport once. If blocked, avoid issuing dozens of failing requests.
+    if selected:
+        first=one(selected[0])
+        if first.startswith("FETCH_ERROR"):
+            for r in selected[1:]:r["nav_status"]="PROVIDER_UNAVAILABLE_AFTER_PROBE"
+        else:
+            with ThreadPoolExecutor(max_workers=3) as pool:list(pool.map(one,selected[1:]))
+    return {"selected":len(selected),"nav_available":sum(r.get("nav") is not None for r in funds),"premium_available":sum(r.get("bubble_pct") is not None for r in funds),"categories":{k:sum(r.get("fund_type")==k for r in funds) for k in FUND_LABELS}}
 
 def fetch_iran_bourse_symbols(now,provider):
     """Bulk TSETMC first, then exact search/quote for missing target symbols.
@@ -517,11 +590,11 @@ def fetch_iran_bourse_symbols(now,provider):
             fallback=provider.brs_tse_rows(limit=None) or []
             for r in fallback:
                 s=tse_norm(r.get("symbol"));p=num(r.get("price"));meta=r.get("payload") or {}
-                if not s or s=="TSE_MARKET" or p is None or p<=0 or s in rows:continue
+                if not s or s=="TSE_MARKET" or p is None or p<=0 or s in rows or s in duplicates:continue
                 label=tse_norm(meta.get("name")) or s;fund=tse_fund_type(s,label)
                 if not fund and meta.get("is_fund_hint"):fund="ETF_UNCLASSIFIED"
-                out={"symbol":s,"name":label,"price":p,"price_toman":p/10,"unit":"IRR","price_kind":"LAST_OR_CLOSING","closing_price":num(meta.get("close")),"pct":num(meta.get("pct")),"volume":num(meta.get("volume")),"trade_value":num(r.get("value")),"real_buyer_power":num(meta.get("real_buyer_power")),"source":"BRSAPI_TSETMC","captured_at":iso(now),"retrieved_at":iso(now),"quote_at":None,"quote_status":"TIME_UNVERIFIED","timestamp_type":"retrieved_at; exchange trade time unverified","is_fund":bool(fund)}
-                if fund:out.update(fund_type=fund,nav=None,nav_status="NOT_QUERIED")
+                out={"symbol":s,"name":label,"price":p,"price_toman":p/10,"unit":"IRR","price_kind":"LAST_OR_CLOSING","ins_code":str(meta.get("ins_code") or ""),"closing_price":num(meta.get("close")),"pct":num(meta.get("pct")),"volume":num(meta.get("volume")),"trade_value":num(r.get("value")),"real_buyer_power":num(meta.get("real_buyer_power")),"source":"BRSAPI_TSETMC","captured_at":iso(now),"retrieved_at":iso(now),"quote_at":None,"quote_status":"TIME_UNVERIFIED","timestamp_type":"retrieved_at; exchange trade time unverified","is_fund":bool(fund)}
+                if fund:out.update(fund_type=fund,category=FUND_LABELS[fund],nav=None,nav_toman=None,bubble_pct=None,nav_status="NOT_QUERIED")
                 rows[s]=out
             if not fallback:errors["BRSAPI_TSETMC"]="NO_VALID_ROWS"
         except Exception as exc:errors["BRSAPI_TSETMC"]=type(exc).__name__
@@ -531,9 +604,10 @@ def fetch_iran_bourse_symbols(now,provider):
     rest=sorted((r for s,r in rows.items() if s not in IRAN_TARGETS),key=lambda r:(not r["is_fund"],-(r.get("trade_value") or 0),r["symbol"]))
     items=(priority+rest)[:350]
     funds=[r for r in items if r["is_fund"]]
+    nav_coverage=enrich_fund_nav(funds,now,read)
     available={r["symbol"] for r in items}
     counts={source:sum(r["source"]==source for r in items) for source in ("TSETMC","BRSAPI_TSETMC")}
-    coverage={"requested":list(IRAN_TARGETS),"missing":[s for s in IRAN_TARGETS if s not in available],"source_counts":counts,"stocks":len(items)-len(funds),"funds":len(funds),"time_unverified":sum(r["quote_status"]=="TIME_UNVERIFIED" for r in items),"stale":sum(r["quote_status"]=="STALE" for r in items),"note":"طلا = صندوق طلای لوتوس؛ NAV not queried; quote timestamps may be unverified."}
+    coverage={"requested":list(IRAN_TARGETS),"missing":[s for s in IRAN_TARGETS if s not in available],"source_counts":counts,"stocks":len(items)-len(funds),"funds":len(funds),"time_unverified":sum(r["quote_status"]=="TIME_UNVERIFIED" for r in items),"stale":sum(r["quote_status"]=="STALE" for r in items),"nav":nav_coverage,"note":"طلا = صندوق طلای لوتوس؛ redemption NAV only; same exchange date for premium; quote timestamps may be unverified."}
     return items,funds,errors,coverage
 
 def iran_bourse_self_test():
@@ -554,6 +628,15 @@ def iran_bourse_self_test():
     assert len(items)==2 and funds[0]["symbol"]=="عیار" and funds[0]["source"]=="BRSAPI_TSETMC"
     assert coverage["source_counts"]=={"TSETMC":1,"BRSAPI_TSETMC":1}
     assert "فملی" in coverage["missing"] and funds[0]["nav"] is None
+    assert tse_fund_type("آگاس","")== "FUND_EQUITY" and tse_fund_type("فیروزه","")=="FUND_INDEX" and tse_fund_type("اهرم","")=="FUND_LEVERAGED"
+    nav_row={**r,"price":9500,"nav":None,"bubble_pct":None}
+    fixture={"etf":{"insCode":r["ins_code"],"pRedTran":10000,"deven":20261203}}
+    assert apply_redemption_nav(nav_row,fixture,now)=="AVAILABLE" and nav_row["bubble_pct"]==-5 and nav_row["nav_toman"]==1000
+    mismatch={**r,"nav":None,"bubble_pct":None}
+    assert apply_redemption_nav(mismatch,{"etf":{**fixture["etf"],"insCode":"999999999999"}},now)=="IDENTITY_MISMATCH" and mismatch["nav"] is None
+    untimed={**r,"quote_at":None,"nav":None,"bubble_pct":None}
+    assert apply_redemption_nav(untimed,fixture,now)=="NAV_ONLY_QUOTE_TIME_UNVERIFIED" and untimed["bubble_pct"] is None
+    assert apply_redemption_nav({**r},{"etf":{"pRedTran":10000,"deven":20261101}},now)=="NAV_DATE_OUT_OF_RANGE"
 
 def iran_snapshot(now, provider=None):
     """Reuse public collectors only. No DB reads/writes; no raw vendor records or keys."""
