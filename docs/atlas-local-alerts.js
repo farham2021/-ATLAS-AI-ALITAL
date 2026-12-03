@@ -3,7 +3,7 @@
 "use strict";
 const KEY="atlas_local_alert_events_v1",valid=n=>typeof n==="number"&&Number.isFinite(n);
 function evaluate(state,rules,now=Date.now()){
- const result=[];const active=new Map();for(const r of rules)if(r.type==="alert"&&(!active.has(r.symbol)||Date.parse(active.get(r.symbol).ts)<=Date.parse(r.ts)))active.set(r.symbol,r);
+ const result=[];const active=new Map();for(const r of rules)if(r.type==="alert"){const sym=r.symbol==="TON"?"GRAM":r.symbol;if(!active.has(sym)||Date.parse(active.get(sym).ts)<=Date.parse(r.ts))active.set(sym,{...r,symbol:sym});}
  for(const a of state.assets||[])for(const tf of ["1h","4h"]){
   const obs=a.timeframes?.[tf],age=now-Date.parse(obs?.closed_at||"");
   if(obs?.status!=="OK"||!valid(obs.change_pct)||!valid(age)||age< -300000||age>(tf==="1h"?7200000:18000000))continue;

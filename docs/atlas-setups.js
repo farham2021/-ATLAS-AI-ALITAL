@@ -1,7 +1,7 @@
 /* ATLAS Futures Setup Radar v1: read-only, closed 4h candles, paper calculator only. */
 (()=>{'use strict';
 if(window.__atlasSetupsLoaded)return;window.__atlasSetupsLoaded=true;
-const symbols=['BTC','ETH','SOL','SUI','LINK','XRP','ADA','TON'];
+const symbols=['BTC','ETH','SOL','SUI','LINK','XRP','ADA','GRAM'];
 const $=id=>document.getElementById(id);
 const N=x=>Number(x),good=x=>Number.isFinite(x),clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 function compute(raw){

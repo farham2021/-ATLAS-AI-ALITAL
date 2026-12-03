@@ -20,7 +20,7 @@ from pathlib import Path
 from atlas_futures_v2 import MS, candles, indicators, make_setup
 from atlas_macro_events import collect_macro_snapshot
 
-WATCHLIST = ("BTC","ETH","BNB","ADA","SUI","SOL","LINK","DOGE","CAKE","XRP","TRX","TON","HYPE","RENDER","DOT","HBAR","MON","ZEC","AAVE","LAB","POL")
+WATCHLIST = ("BTC","ETH","BNB","ADA","SUI","SOL","LINK","DOGE","CAKE","XRP","TRX","GRAM","HYPE","RENDER","DOT","HBAR","MON","ZEC","AAVE","LAB","POL")
 CG = "https://api.coingecko.com/api/v3/coins/markets"
 OKX = "https://www.okx.com/api/v5/market/candles"
 VERSION = "ATLAS_JEV_V3"
@@ -90,7 +90,7 @@ def cg_market_rows(params,read=get):
         except Exception:pass
     raise ValueError("CoinGecko unavailable")
 
-CG_WATCH_IDS={"BTC":"bitcoin","ETH":"ethereum","BNB":"binancecoin","ADA":"cardano","SUI":"sui","SOL":"solana","LINK":"chainlink","DOGE":"dogecoin","CAKE":"pancakeswap-token","XRP":"ripple","TRX":"tron","TON":"the-open-network","HYPE":"hyperliquid","RENDER":"render-token","DOT":"polkadot","HBAR":"hedera-hashgraph","MON":"monad","ZEC":"zcash","AAVE":"aave","POL":"polygon-ecosystem-token"}
+CG_WATCH_IDS={"BTC":"bitcoin","ETH":"ethereum","BNB":"binancecoin","ADA":"cardano","SUI":"sui","SOL":"solana","LINK":"chainlink","DOGE":"dogecoin","CAKE":"pancakeswap-token","XRP":"ripple","TRX":"tron","GRAM":"the-open-network","HYPE":"hyperliquid","RENDER":"render-token","DOT":"polkadot","HBAR":"hedera-hashgraph","MON":"monad","ZEC":"zcash","AAVE":"aave","POL":"polygon-ecosystem-token"}
 def spot_fallback(symbols,ranking,now,read=get):
     """Spot context only; no volume, funding or trade levels invented."""
     found={}
@@ -376,6 +376,26 @@ def metal_snapshot(now,read=get):
             except Exception as exc:rows[symbol]={"symbol":symbol,"status":"UNAVAILABLE","error":type(exc).__name__}
     return rows
 
+def brs_exact_quotes(raw,now):
+    """Known provider symbols only; exact currency units and vendor time."""
+    mapping={"currency":{"USD":"USD_BRS_QUOTE","EUR":"EUR_IRR","AED":"AED_IRR","TRY":"TRY_IRR","USDT_IRT":"USDT_IRR"},"gold":{"IR_GOLD_18K":"GOLD18","IR_COIN_EMAMI":"COIN_EMAMI","IR_COIN_BAHAR":"COIN_AZADI","IR_COIN_HALF":"COIN_HALF","IR_COIN_QUARTER":"COIN_QUARTER"}}
+    out=[];rejected={}
+    for section,aliases in mapping.items():
+        rows=raw.get(section) if isinstance(raw.get(section),list) else []
+        for native,symbol in aliases.items():
+            found=[r for r in rows if isinstance(r,dict) and str(r.get("symbol","")).strip().upper()==native]
+            if len(found)!=1:
+                rejected[native]="MISSING_OR_AMBIGUOUS";continue
+            r=found[0];p=num(r.get("price"));unit=str(r.get("unit","")).strip().lower();ts=num(r.get("time_unix"))
+            if p is None or p<=0:rejected[native]="NONPOSITIVE_OR_INVALID_PRICE";continue
+            if unit not in ("تومان","irt","toman","tomans","ریال","irr","rial","rials"):rejected[native]="UNKNOWN_UNIT";continue
+            if ts is None:rejected[native]="NO_VENDOR_TIMESTAMP";continue
+            if ts>1e12:ts/=1000
+            if not -300<=(now.timestamp()-ts)<=86400:rejected[native]="STALE_VENDOR_TIMESTAMP";continue
+            irr=p if unit in ("ریال","irr","rial","rials") else 10*p
+            out.append({"symbol":symbol,"price":irr,"captured_at":iso(dt.datetime.fromtimestamp(ts,UTC)),"payload":{"unit_canonical":"IRR","provider":"BRSAPI","source_symbol":native,"method":"provider quote; cash/free-market classification unverified" if native=="USD" else "exact BRSAPI market symbol","timestamp_type":"provider time_unix","pct":num(r.get("change_percent"))}})
+    return out,rejected
+
 def iran_snapshot(now, provider=None):
     """Reuse public collectors only. No DB reads/writes; no raw vendor records or keys."""
     if provider is None:
@@ -403,7 +423,9 @@ def iran_snapshot(now, provider=None):
         try:
             raw=provider.brs_get("/Market/Gold_Currency.php",retries=1)
             if not isinstance(raw,dict):raise ValueError("invalid FX response")
-            candidates=provider.brs_gold_currency_rows(raw)
+            exact,diagnostics=brs_exact_quotes(raw,now)
+            if diagnostics:errors["FX_EXACT_REJECTED"]=diagnostics
+            candidates=exact+provider.brs_gold_currency_rows(raw)
             if not candidates:errors["FX_SCHEMA_FIELDS"]=";".join(k+":"+",".join(sorted({str(f)[:40] for x in raw.get(k,[])[:5] if isinstance(x,dict) for f in x})) for k in ("currency","gold") if isinstance(raw.get(k),list))[:500]
             usd=provider._brs_pick_iran_usd(raw.get("currency") or [])
             usdt=provider._brs_usdt_record(raw.get("cryptocurrency") or [])
@@ -419,7 +441,7 @@ def iran_snapshot(now, provider=None):
                 p=r.get("payload") or {}; unit=p.get("unit_canonical"); price=num(r.get("price")); sym=r.get("symbol")
                 if not sym or sym in seen or unit not in ("IRR","TOMAN") or price is None or price<=0:continue
                 seen.add(sym)
-                fx.append({"symbol":sym,"price":price,"price_toman":price/10 if unit=="IRR" else price,"unit":unit,"captured_at":r.get("captured_at"),"source":p.get("provider"),"method":p.get("method"),"timestamp_type":"retrieved_at; quote time unverified"})
+                fx.append({"symbol":sym,"price":price,"price_toman":price/10 if unit=="IRR" else price,"unit":unit,"captured_at":r.get("captured_at"),"source":p.get("provider"),"method":p.get("method"),"timestamp_type":p.get("timestamp_type","retrieved_at; quote time unverified"),"pct":p.get("pct")})
         except Exception as exc:errors["FX"]=type(exc).__name__
     else:errors["FX"]="BRSAPI_KEY_UNAVAILABLE"
     if not fx:errors.setdefault("FX","NO_VALID_UNIT_AND_SYMBOL_ROWS")
@@ -525,7 +547,7 @@ def iran_fx_fallback(iran,metals,now,read=get,ranking=None):
         peg=num((tether or {}).get("price_usd"))
         if peg is not None and .8<=peg<=1.2:
             rows.append({"symbol":"USD_PROXY","price":usdt["price_toman"]/peg,"price_toman":usdt["price_toman"]/peg,"unit":"TOMAN","derived":True,"source":str(usdt["source"])+" x CoinGecko USDT/USD","captured_at":iso(now),"inputs_at":[usdt.get("captured_at"),tether.get("price_at")],"method":"USDT local / USDTUSD; indicative, not cash dollar"})
-    base=next((x for x in rows if x["symbol"]=="USD_IRR"),None) or next((x for x in rows if x["symbol"]=="USD_PROXY"),None)
+    base=next((x for x in rows if x["symbol"]=="USD_IRR"),None) or next((x for x in rows if x["symbol"]=="USD_BRS_QUOTE"),None) or next((x for x in rows if x["symbol"]=="USD_PROXY"),None)
     if base and not {"EUR_IRR","AED_IRR","TRY_IRR"}<=symbols:
         try:
             rates=read("https://api.frankfurter.dev/v2/rates",{"base":"USD","quotes":"EUR,AED,TRY"})
@@ -576,7 +598,7 @@ def add_market_context(row,daily,hourly,deriv):
                timeframes={"1d":daily,"1h":hourly,"4h":{"status":"OK","trend":h4,"closed_at":row["candle_closed_at"],"price":row["price"],"ema200":row["ema200"],"ema_period":200,"change_pct":row.get("change_4h_pct"),"rsi14":row["rsi"],"source":row["source"]}},
                fr_pct=deriv.get("funding_rate_pct"),oi_usd=deriv.get("open_interest_usd"),crowding=deriv.get("crowding","UNKNOWN"),
                derivatives_status=deriv.get("status","UNAVAILABLE"),funding_observed_at=deriv.get("funding_observed_at"),oi_at=deriv.get("oi_at"),
-               funding_interval_hours=deriv.get("funding_interval_hours"),derivatives_source=deriv.get("source"))
+               funding_interval_hours=deriv.get("funding_interval_hours"),derivatives_source=deriv.get("source"),oi_usdt=deriv.get("open_interest_usdt"),oi_fx_at=deriv.get("oi_fx_at"),oi_fx_source=deriv.get("oi_fx_source"))
     return row
 
 def derivatives_snapshot(now,read=get,symbols=WATCHLIST):
@@ -648,6 +670,10 @@ def alternate_derivative(symbol,source,now,read=get):
             if rate is None or abs(rate)>.1 or at is None or not -300<=at-now.timestamp()<=86400 or interval is None or not 0<interval<=86400:return row
             pct=rate*100
             row.update(status="PARTIAL",funding_rate_pct=pct,funding_at=iso(dt.datetime.fromtimestamp(at,UTC)),funding_observed_at=iso(now),funding_interval_hours=interval/3600,crowding="CROWDED_LONG" if pct>=.03 else "CROWDED_SHORT" if pct<=-.03 else "NEUTRAL",timestamp_type="retrieved_at; provider quote time unverified")
+            size,mult,mark=(num(x.get(k)) for k in ("position_size","quanto_multiplier","mark_price"))
+            if size is not None and size>=0 and mult is not None and mult>0 and mark is not None and mark>0:
+                value=size*mult*mark
+                if math.isfinite(value):row.update(open_interest_usdt=value,oi_at=iso(now),oi_method="long contract count x contract multiplier x mark USDT")
             return row
         else:return row
         if rate is not None and abs(rate)<=.1 and at is not None and abs(asof-at)<=86400000:
@@ -707,6 +733,11 @@ def build(now=None,read=get,macro_fn=collect_macro_snapshot,news_fn=news_snapsho
     alternate=[row for row in assets if row["source"]!="OKX_SWAP"]
     with ThreadPoolExecutor(max_workers=4) as pool:
         for row,d in zip(alternate,pool.map(lambda a:alternate_derivative(a["symbol"],a["source"],utc_now() if live_clock else now,read),alternate)):
+            if d.get("source")=="GATE_USDT" and num(d.get("open_interest_usdt")) is not None:
+                tether=next((x for x in (ranking or {}).get("items",[]) if x.get("id")=="tether"),None)
+                peg=num((tether or {}).get("price_usd"))
+                if peg is not None and .8<=peg<=1.2:
+                    d.update(open_interest_usd=d["open_interest_usdt"]*peg,oi_fx_source="CoinGecko USDT/USD",oi_fx_at=tether.get("price_at"),status="OK" if d.get("funding_rate_pct") is not None else "PARTIAL")
             derivatives["symbols"][row["symbol"]]=d
     derivatives["source"]="MULTI_VENUE" if alternate else "OKX_SWAP"
     ds=list(derivatives["symbols"].values())
