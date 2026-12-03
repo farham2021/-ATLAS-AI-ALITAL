@@ -75,8 +75,7 @@ jobs:
           from atlas_core import validate_snapshot, utc_now
           owner,repo=os.environ["GITHUB_REPOSITORY"].split("/")
           url=f"https://{owner.lower()}.github.io/{repo}/atlas_state.jev.json"
-          # Existing five-hour hard gate, evaluated three hours ahead:
-          # rescue when age exceeds two hours, never extend acceptance.
+          # Verify the existing five-hour gate, then rescue before expiry.
           with urllib.request.urlopen(urllib.request.Request(url,headers={"Cache-Control":"no-cache"}),timeout=15) as response:
               state=validate_snapshot(response.read(2_000_001))
           age=(utc_now()-dt.datetime.fromisoformat(state["ts_utc"].replace("Z","+00:00"))).total_seconds()
