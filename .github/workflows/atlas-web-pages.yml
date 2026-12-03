@@ -20,7 +20,7 @@ on:
       - 'scripts/build_atlas_app.py'
       - 'server.py'
       - 'Dockerfile'
-      - 'scripts/hf_prepare_docker.py'
+      - 'scripts/hf_prepare_static.py'
       - '.github/workflows/atlas-web-pages.yml'
   push:
     branches: [main]
@@ -33,7 +33,7 @@ on:
       - 'scripts/build_atlas_app.py'
       - 'server.py'
       - 'Dockerfile'
-      - 'scripts/hf_prepare_docker.py'
+      - 'scripts/hf_prepare_static.py'
       - 'assets/**'
       - 'atlas-dashboard.html'
       - 'atlas_macro_events.py'
@@ -118,8 +118,8 @@ jobs:
         run: python scripts/build_atlas_app.py --site _site
       - name: Offline JEV contract checks
         run: |
-          python -m py_compile atlas_core.py server.py scripts/hf_prepare_docker.py
-          python server.py --self-test
+          python -m py_compile atlas_core.py scripts/hf_prepare_static.py
+          python scripts/hf_prepare_static.py --self-test
           python atlas_core.py --self-test
           node --check assets/atlas-ui.js
           node --check docs/atlas-app-enhancements.js
@@ -273,7 +273,7 @@ jobs:
           test -s "$RUNNER_TEMP/atlas-hf-public/desk/index.html"
           test -s "$RUNNER_TEMP/atlas-hf-public/assets/atlas-ui.js"
           test -s "$RUNNER_TEMP/atlas-hf-public/desk/manifest.webmanifest"
-      - name: Publish Docker runtime bundle using existing HF_TOKEN
+      - name: Publish Static Space using existing HF_TOKEN
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_SPACE_URL: https://huggingface.co/spaces/Alijafarital/atlas-terminal
@@ -303,15 +303,15 @@ jobs:
           git -C "$space" config user.email "atlas-bot@users.noreply.github.com"
           export ATLAS_HF_PUBLIC="$RUNNER_TEMP/atlas-hf-public"
           export ATLAS_HF_SPACE="$space"
-          python scripts/hf_prepare_docker.py
+          python scripts/hf_prepare_static.py
           cd "$space"
           git lfs install --local
           git lfs track "*.png"
-          git add -- README.md .gitattributes Dockerfile server.py atlas_core.py atlas_futures_v2.py atlas_futures_costs.py atlas_futures_backtest_18m.py atlas_macro_events.py atlas_coinglass_snapshot.py iran_data_collector_v2.py atlas/trading/futures_costs.py atlas-docker-bundle.json index.html 404.html atlas-dashboard.html atlas_state.jev.json coinglass_snapshot.json assets desk docs jev
+          git add -- README.md .gitattributes index.html 404.html atlas-dashboard.html atlas_state.jev.json coinglass_snapshot.json assets desk docs jev
           if git diff --cached --quiet; then
             echo "HF_SYNC_UNCHANGED: public files already match"
           else
-            git commit -m "Sync ATLAS Docker source and validated bootstrap snapshot from $GITHUB_SHA"
+            git commit -m "Sync ATLAS Static Space and verified JEV snapshot from $GITHUB_SHA"
             git push origin HEAD:main
             echo "HF_SYNC_PUSHED: $(git rev-parse HEAD)"
           fi
