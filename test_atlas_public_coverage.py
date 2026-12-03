@@ -74,3 +74,22 @@ class PublicCoverageTests(unittest.TestCase):
             self.assertEqual(result["accepted_messages"],3)
             self.assertNotIn("chat_id",result)
             self.assertNotIn("message_id",result)
+
+    def test_exact_brs_symbols_units_and_time(self):
+        from atlas_core import brs_exact_quotes
+        now=dt.datetime(2026,1,1,4,30,tzinfo=UTC)
+        def row(sym,p,unit="تومان",ts=None):return {"symbol":sym,"price":p,"unit":unit,"time_unix":now.timestamp() if ts is None else ts}
+        rows,rejected=brs_exact_quotes({"currency":[row("USD",150000),row("USDT_IRT",151000),row("EUR",170000),row("TRY",4000,ts=now.timestamp()-90000)],"gold":[row("IR_GOLD_18K",15000000),row("IR_COIN_EMAMI",0),row("IR_COIN_HALF",50000000,"ریال")]},now)
+        data={x["symbol"]:x for x in rows}
+        self.assertEqual(data["USDT_IRR"]["price"],1510000)
+        self.assertEqual(data["COIN_HALF"]["price"],50000000)
+        self.assertNotIn("USD_IRR",data)
+        self.assertEqual(data["USD_BRS_QUOTE"]["price"],1500000)
+        self.assertEqual(rejected["TRY"],"STALE_VENDOR_TIMESTAMP")
+        self.assertEqual(rejected["IR_COIN_EMAMI"],"NONPOSITIVE_OR_INVALID_PRICE")
+    def test_gram_migration_identity(self):
+        from atlas_core import WATCHLIST,CG_WATCH_IDS,perp_instrument
+        self.assertIn("GRAM",WATCHLIST)
+        self.assertNotIn("TON",WATCHLIST)
+        self.assertEqual(CG_WATCH_IDS["GRAM"],"the-open-network")
+        self.assertEqual(perp_instrument("GRAM","OKX_SWAP"),"GRAM-USDT-SWAP")
