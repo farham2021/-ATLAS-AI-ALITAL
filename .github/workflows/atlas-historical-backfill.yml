@@ -1,6 +1,8 @@
 name: ATLAS Historical Data Maintenance
 on:
-  # Legacy database jobs: manual recovery only while cloud database is restricted.
+  schedule:
+    - cron: '37 3 * * *'
+    - cron: '11 */4 * * *'
   workflow_dispatch:
     inputs:
       task:
@@ -26,14 +28,20 @@ jobs:
           python-version: '3.11'
       - name: Compile backfill script
         run: python -m py_compile research/atlas-historical-backfill.py
-      - name: Backfill closed daily historical prices
+      - name: Archive historical daily spot price observations
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
           ATLAS_HISTORY_DAYS: '30'
           ATLAS_HISTORY_SYMBOLS: '100'
-        run: python research/atlas-historical-backfill.py
+        run: python research/atlas-historical-backfill.py --output history/daily-prices.jev.json
+      - name: Preserve bounded daily history artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: atlas-daily-price-history
+          path: history/daily-prices.jev.json
+          retention-days: 7
+          if-no-files-found: error
   closed-ohlcv:
     if: (github.event_name == 'schedule' && github.event.schedule == '11 */4 * * *') || (github.event_name == 'workflow_dispatch' && inputs.task == 'closed_ohlcv')
     concurrency:
@@ -48,9 +56,15 @@ jobs:
           python-version: '3.11'
       - name: Validate syntax
         run: python -m py_compile research/atlas-ohlcv-auto-backfill.py
-      - name: Update closed 4H and 1D cache (research only)
+      - name: Archive canonical closed perpetual 4H and 1D bars (research only)
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          ATLAS_CANDLE_SYMBOL_LIMIT: '100'
-        run: python research/atlas-ohlcv-auto-backfill.py
+          ATLAS_CANDLE_SYMBOL_LIMIT: '21'
+        run: python research/atlas-ohlcv-auto-backfill.py --output history/closed-perp.jev.json
+      - name: Preserve bounded closed perpetual history artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: atlas-closed-perp-history
+          path: history/closed-perp.jev.json
+          retention-days: 2
+          if-no-files-found: error
