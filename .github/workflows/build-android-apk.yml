@@ -5,11 +5,15 @@ on:
     paths:
       - '.github/workflows/build-android-apk.yml'
       - 'scripts/build_atlas_app.py'
+      - 'docs/**'
+      - 'assets/**'
   push:
     branches: [main]
     paths:
       - '.github/workflows/build-android-apk.yml'
       - 'scripts/build_atlas_app.py'
+      - 'docs/**'
+      - 'assets/**'
 permissions:
   contents: read
 concurrency:

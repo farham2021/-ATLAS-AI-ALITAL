@@ -401,6 +401,7 @@ def brs_exact_quotes(raw,now):
 
 def iran_snapshot(now, provider=None):
     """Reuse public collectors only. No DB reads/writes; no raw vendor records or keys."""
+    public_build=provider is None
     if provider is None:
         import iran_data_collector_v2 as provider
     rows=[]; fx=[]; funds=[]; errors={}; source=None
@@ -422,7 +423,7 @@ def iran_snapshot(now, provider=None):
             if rows:source=name;break
             errors[name]="NO_VALID_ROWS"
         except Exception as exc:errors[name]=type(exc).__name__
-    if provider.BRS:
+    if provider.BRS and not public_build:
         try:
             raw=provider.brs_get("/Market/Gold_Currency.php",retries=1)
             if not isinstance(raw,dict):raise ValueError("invalid FX response")
@@ -436,7 +437,7 @@ def iran_snapshot(now, provider=None):
                 seen.add(sym)
                 fx.append({"symbol":sym,"price":price,"price_toman":price/10 if unit=="IRR" else price,"unit":unit,"captured_at":r.get("captured_at"),"source":p.get("provider"),"method":p.get("method"),"timestamp_type":p.get("timestamp_type","retrieved_at; quote time unverified"),"pct":p.get("pct")})
         except Exception as exc:errors["FX"]=type(exc).__name__
-    else:errors["FX"]="BRSAPI_KEY_UNAVAILABLE"
+    else:errors["FX"]="BRSAPI_FX_PUBLICATION_DISABLED" if public_build else "BRSAPI_KEY_UNAVAILABLE"
     if not fx:errors.setdefault("FX","NO_VALID_UNIT_AND_SYMBOL_ROWS")
     return {"status":"OK" if rows else "UNAVAILABLE","source":source,"items":rows,"funds":funds,"fx":fx,"fx_status":"OK" if fx else "UNAVAILABLE","retrieved_at":iso(now),"errors":errors,"coverage":"up to 250 most active symbols from existing collector; not entire exchange"}
 
@@ -676,6 +677,66 @@ def alternate_derivative(symbol,source,now,read=get):
     row["status"]="OK" if row["open_interest_usd"] is not None and row["funding_rate_pct"] is not None else "PARTIAL" if row["open_interest_usd"] is not None or row["funding_rate_pct"] is not None else "UNAVAILABLE"
     return row
 
+
+# Reference metal content, not retail NAV or a trade recommendation.
+IRAN_VALUATION_SPECS=(
+ ("GOLD18","GOLD18","طلای ۱۸ عیار / گرم","XAUUSD",.75/31.1034768,2.5),
+ ("MITHQAL","MITHQAL","مظنه / مثقال ۷۰۵","XAUUSD",4.6083*.705/31.1034768,2.5),
+ ("EMAMI","COIN_EMAMI","سکه امامی","XAUUSD",8.133*.9/31.1034768,8.0),
+ ("BAHAR","COIN_AZADI","سکه بهار آزادی","XAUUSD",8.133*.9/31.1034768,7.0),
+ ("NIM","COIN_HALF","نیم سکه","XAUUSD",4.0665*.9/31.1034768,12.0),
+ ("ROB","COIN_QUARTER","ربع سکه","XAUUSD",2.03325*.9/31.1034768,18.0),
+ ("SILVER999","SILVER999","نقره ۹۹۹ / گرم","XAGUSD",.999/31.1034768,4.0),
+ ("COPPER_KG","COPPER_KG","مس / کیلوگرم","COPPER",1/.45359237,3.0),
+)
+def build_iran_intrinsic_matrix(iran,metals,now):
+    """Match quote currency and timestamps; all futures values are indicative proxies."""
+    def age(t):
+        try:return (now-dt.datetime.fromisoformat(t.replace("Z","+00:00"))).total_seconds()
+        except (ValueError,TypeError,AttributeError):return float("inf")
+    def fresh(t,max_age=14400):return -300<=age(t)<=max_age
+    def positive(v):
+        v=num(v)
+        return v if v is not None and v>0 else None
+    def quote(symbol):
+        matches=[q for q in iran.get("fx",[]) if q.get("symbol")==symbol and not q.get("derived") and positive(q.get("price_toman")) and fresh(q.get("captured_at"))]
+        return matches[0] if len(matches)==1 else None
+    usd=quote("USD_IRR"); usdt=quote("USDT_IRR")
+    # USD_PROXY is an explicit tether/peg reference, never a cash USD quote.
+    if usd is None:
+        usd=next((q for q in iran.get("fx",[]) if q.get("symbol")=="USD_PROXY" and positive(q.get("price_toman")) and q.get("inputs_at") and all(fresh(t) for t in q["inputs_at"])),None)
+    rows=[]
+    for code,symbol,title,metal,factor,norm in IRAN_VALUATION_SPECS:
+        m=metals.get(metal) or {}; unit=m.get("unit","")
+        expected="troy oz" if metal!="COPPER" else "lb"
+        currency="USDT" if unit.startswith("USDT/"+expected) else "USD" if unit.startswith("USD/"+expected) else None
+        fx=usdt if currency=="USDT" else usd if currency=="USD" else None
+        mp=positive(m.get("latest_price"))
+        valid=bool(fx and mp and m.get("status")=="OK" and not m.get("stale") and fresh(m.get("latest_at")) and abs(age(m["latest_at"])-age(fx["captured_at"]))<=14400)
+        foreign=mp*factor if mp and m.get("status")=="OK" and fresh(m.get("latest_at")) and currency else None
+        fair=foreign*fx["price_toman"] if valid else None
+        q=quote(symbol); market=q["price_toman"] if q else None
+        compatible=bool(q and fair and abs(age(q["captured_at"])-age(m["latest_at"]))<=14400 and abs(age(q["captured_at"])-age(fx["captured_at"]))<=14400)
+        premium=(market/fair-1)*100 if compatible else None
+        verdict=("UNDERVALUED" if premium < -1 else "FAIR_VALUE" if premium<=norm else "ELEVATED" if premium<norm+10 else "OVERHEATED" if premium<=norm+20 else "EXTREME_BUBBLE") if premium is not None else "REFERENCE_ONLY" if fair else "UNAVAILABLE"
+        rows.append({"code":code,"symbol":symbol,"name_fa":title,"market_toman":market,"market_rial":market*10 if market else None,"fair_toman":fair,"intrinsic_toman":fair,"intrinsic_rial":fair*10 if fair else None,"bubble_pct":round(premium,4) if premium is not None else None,"bubble_toman":market-fair if compatible else None,"implied_usd_toman":market/foreign if compatible and currency=="USD" else None,"implied_usdt_toman":market/foreign if compatible and currency=="USDT" else None,"foreign_value":foreign,"quote_currency":currency,"norm_pct":norm,"verdict":verdict,"captured_at":q.get("captured_at") if q else None,"market_source":q.get("source") if q else None,"reference_source":m.get("source"),"reference_at":m.get("latest_at"),"fx_source":fx.get("source") if fx else None,"fx_at":fx.get("captured_at") if fx else None,"fx_symbol":fx.get("symbol") if fx else None,"proxy":True})
+    gold=metals.get("XAUUSD") or {};silver=metals.get("XAGUSD") or {}
+    ratio=None
+    if all(m.get("status")=="OK" and not m.get("stale") and fresh(m.get("latest_at")) and positive(m.get("latest_price")) for m in (gold,silver)) and gold.get("unit","").split(" ",1)[0]==silver.get("unit","").split(" ",1)[0] and abs(age(gold["latest_at"])-age(silver["latest_at"]))<=14400:
+        ratio=round(gold["latest_price"]/silver["latest_price"],2)
+    return {"status":"OK" if all(r["bubble_pct"] is not None for r in rows) else "PARTIAL" if any(r["intrinsic_toman"] is not None for r in rows) else "UNAVAILABLE","rows":rows,"comparisons":rows,"units":{"price":"TOMAN","rial_factor":10},"gold_silver_ratio":ratio,"retrieved_at":iso(now),"max_age_seconds":14400,"coin_pure_grams":8.133*.9,"method":"Metal content reference using futures/perpetual proxies; heuristic premiums, no execution guarantee."}
+
+def iran_intrinsic_self_test():
+    now=dt.datetime(2026,1,1,tzinfo=UTC); t=iso(now)
+    fx=[{"symbol":"USD_IRR","price_toman":100000,"captured_at":t,"source":"fixture"},{"symbol":"GOLD18","price_toman":7500000,"captured_at":t,"source":"fixture"}]
+    metal={"XAUUSD":{"status":"OK","latest_price":3110.34768,"unit":"USD/troy oz (futures proxy; NOT spot)","latest_at":t,"source":"fixture"}}
+    r=build_iran_intrinsic_matrix({"fx":fx},metal,now)["rows"][0]
+    assert abs(r["intrinsic_toman"]-7500000)<1e-6 and r["bubble_pct"]==0 and r["verdict"]=="FAIR_VALUE"
+    assert abs(r["implied_usd_toman"]-100000)<1e-6 and r["intrinsic_rial"]==r["intrinsic_toman"]*10
+    assert build_iran_intrinsic_matrix({"fx":fx},metal,now+dt.timedelta(hours=5))["rows"][0]["intrinsic_toman"] is None
+    metal["XAUUSD"]["unit"]="USDT/troy oz (perpetual; NOT spot)"
+    assert build_iran_intrinsic_matrix({"fx":fx},metal,now)["rows"][0]["intrinsic_toman"] is None
+
 def build(now=None,read=get,macro_fn=collect_macro_snapshot,news_fn=news_snapshot,iran_fn=iran_snapshot,oos_path=None):
     live_clock=now is None
     now=now or utc_now()
@@ -713,6 +774,7 @@ def build(now=None,read=get,macro_fn=collect_macro_snapshot,news_fn=news_snapsho
     if liquidity["status"]!="OK":errors["liquidity"]=liquidity["status"]
     iran=iran_fn(now)
     if iran_fn is iran_snapshot:iran=iran_fx_fallback(iran,metals,utc_now() if live_clock else now,read,ranking)
+    iran["intrinsic_matrix"]=build_iran_intrinsic_matrix(iran,metals,utc_now() if live_clock else now)
     if iran["status"]!="OK":errors["iran"]="UNAVAILABLE"
     if iran["fx_status"]!="OK":errors["iran_fx"]=iran["fx_status"]
     us=us_snapshot(now,read)
@@ -823,6 +885,7 @@ def validate_site(base, *, live=False):
     return s
 
 def self_test():
+    iran_intrinsic_self_test()
     from unittest.mock import patch
     now=dt.datetime(2026,1,1,0,5,tzinfo=UTC)
     end=int(now.timestamp()*1000)//MS*MS

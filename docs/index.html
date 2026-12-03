@@ -41,21 +41,59 @@ function analysis(){const sym=$('coin').value,tf=$('tf').value,r=(state.mtf||[])
 async function renderMtfMatrix(){const host=$('jev-mtf-matrix');try{const s=await window.atlasJevState(),table=document.createElement('table');table.style.cssText='width:100%;border-collapse:collapse;white-space:nowrap;font-size:12px';const tr=document.createElement('tr');for(const h of ['Symbol','Price','1D','4H','1H','Side','Alignment','RSI','Funding %','OI USD','Crowding','Entry','SL','TP1','TP2','Chart / Calc']){const th=node('th',h);th.style.padding='9px';tr.append(th)}const head=document.createElement('thead');head.append(tr);table.append(head);const body=document.createElement('tbody');for(const a of s.assets||[]){const row=document.createElement('tr');row.dataset.symbol=a.symbol;row.tabIndex=0;row.setAttribute('aria-label',a.symbol+' chart and paper calculation');const valid=researchGeometry(a);const select=async()=>{if(activeDeskTab!=='futures')switchTab('futures');await window.atlasSelectPaperResearch(a.symbol);$('paper-calculator').scrollIntoView({block:'nearest',behavior:'smooth'})};row.onclick=select;row.onkeydown=e=>{if(e.target===row&&(e.key==='Enter'||e.key===' ')){e.preventDefault();select()}};const values=[a.symbol+' · '+a.source,num(a.price),(a.d1_trend||'UNKNOWN')+(a.timeframes?.['1d']?.ema_period===50?' (EMA50)':''),a.h4_trend||'UNKNOWN',a.h1_trend||'UNKNOWN',valid?a.side:'WAIT',valid&&a.mtf_aligned===true?'ALIGNED':valid&&a.mtf_aligned===false?'AGAINST':'—',num(a.rsi),num(a.fr_pct),num(a.oi_usd),a.crowding||'UNKNOWN',valid?num(a.entry):'—',valid?num(a.sl):'—',valid?num(a.tp1):'—',valid?num(a.tp2):'—'];for(const [idx,value] of values.entries()){const td=node('td',value);td.style.cssText='padding:9px;border-bottom:1px solid #29415a';if(['BULLISH','ALIGNED','LONG'].includes(value))td.style.color='#66d5a5';if(['BEARISH','SHORT'].includes(value))td.style.color='#ff8995';if(value==='AGAINST'||value==='CROWDED_LONG'||value==='CROWDED_SHORT')td.style.color='#f5ca79';if(idx===8&&(a.crowding==='CROWDED_LONG'||a.crowding==='CROWDED_SHORT'))td.style.color='#f5ca79';row.append(td)}const td=document.createElement('td'),button=node('button','Chart + Calc');button.type='button';button.onclick=e=>{e.stopPropagation();select()};td.append(button);row.append(td);body.append(row)}table.append(body);host.replaceChildren(table,node('small','Snapshot: '+fmt(s.ts_utc)+' | Venue-specific; crowding threshold ±0.03% per settlement, heuristic.'));if(!body.children.length)host.replaceChildren(node('p','داده پرپچوال معتبر موجود نیست','muted'));if(s.spot_fallback?.length){host.append(node('h3','CoinGecko · Spot only — no perpetual setup'));for(const x of s.spot_fallback)host.append(node('div',x.symbol+' · USD '+num(x.price_usd)+' | '+fmt(x.price_at)+' | WAIT','muted'))}}catch(e){host.replaceChildren(node('p','JEV MTF unavailable','warn'))}}
 let metalAnalysisRequest=0;
 let parityRequest=0;
+let iranValueUnit=1,iranManual={},iranCoinCount="1",iranSellFee="1",iranBuyFee="1";
 async function loadDeskParity(){
- const request=++parityRequest, box=$('deskParity'),en=currentLang==='en';
+ const request=++parityRequest, box=$('deskParity');
+ let host=$('iranIntrinsic');
+ if(!host){host=node('article','','card');host.id='iranIntrinsic';$('iran').prepend(host)}
+ const targets=[host,box].filter(Boolean), en=currentLang==='en', tr=(fa,eng)=>en?eng:fa;
+ const stale=t=>!t||!Number.isFinite(Date.parse(t))||Date.now()-Date.parse(t)>14400000||Date.parse(t)-Date.now()>300000;
+ const positive=v=>Number.isFinite(v)&&v>0;
  try{
   const res=await window.atlasDeskPublic('/api/iran-relative-value?schema=2',{cache:'no-store',signal:AbortSignal.timeout(15000)});
-  if(!res.ok)throw Error();
-  const data=await res.json();
-  if(!Array.isArray(data.comparisons)||!data.units)throw Error();
+  if(!res.ok)throw Error();const data=await res.json();
   if(request!==parityRequest)return;
-  box.replaceChildren(...data.comparisons.map(row=>{
-   const val=v=>Number.isFinite(v)?num(v):'—';
-   const market=val(row.market_toman??row.market_toman_per_gram), fair=val(row.fair_toman??row.fair_toman_per_gram);
-   const label=en?row.symbol:row.name_fa;
-   return node('p',label+' · '+(en?'Market ':'بازار ')+market+' · '+(en?'Intrinsic ':'ارزش ذاتی ')+fair+' '+(en?'toman':'تومان')+' · '+(en?'Premium ':'حباب ')+val(row.bubble_pct)+(row.bubble_pct==null?'':'٪')+' · '+(row.captured_at?fmt(row.captured_at):(en?'No market quote':'قیمت بازار ثبت نشده')));
-  }));
- }catch{if(request===parityRequest)box.textContent=en?'Valuation data unavailable':'داده معتبر برای ارزش‌گذاری در دسترس نیست'}
+  if(!Array.isArray(data.rows))throw Error();
+  const paint=()=>{
+   for(const target of targets){
+    const unit=iranValueUnit===1?tr('تومان','toman'):tr('ریال','rial');
+    const val=v=>Number.isFinite(v)?(v*iranValueUnit).toLocaleString(en?'en-US':'fa-IR',{maximumFractionDigits:0}):'—';
+    const pct=v=>Number.isFinite(v)?v.toFixed(2)+'%':'—';
+    const price=r=>positive(Number(iranManual[r.code]))?Number(iranManual[r.code]):!stale(r.captured_at)&&positive(r.market_toman)?r.market_toman:null;
+    const fair=r=>!stale(r.reference_at)&&!stale(r.fx_at)&&positive(r.intrinsic_toman)?r.intrinsic_toman:null;
+    const premium=r=>positive(price(r))&&positive(fair(r))?(price(r)/fair(r)-1)*100:null;
+    const verdict=(r,p)=>p===null?'REFERENCE / WAIT':p < -1?'UNDERVALUED':p<=r.norm_pct?'FAIR VALUE':p<r.norm_pct+10?'ELEVATED':p<=r.norm_pct+20?'OVERHEATED':'EXTREME BUBBLE';
+    target.replaceChildren(node('h3',tr('ارزش ذاتی و حباب بازار ایران','Iran intrinsic value & premium')),node('p',tr('مرجع فلزی از قراردادهای جهانی، نه قیمت نقدی قطعی. داده بازار در صورت نبود منبع، دستی و غیرتأییدشده است.','Metal futures reference, not verified spot. Manual quotes are unverified.'),'muted'));
+    const toggle=node('button',unit+' ↔');toggle.type='button';toggle.onclick=()=>{iranValueUnit=iranValueUnit===1?10:1;paint()};target.append(toggle);
+    target.append(node('p',tr('نسبت جهانی طلا به نقره: ','Gold/silver ratio: ')+(stale(data.retrieved_at)?'—':data.gold_silver_ratio??'—')+tr(' · نسبت ۸۰ فقط آستانه پژوهشی است.',' · 80 is a research threshold only.'),'muted'));
+    for(const f of data.fx||[]){if(!/^(USD_IRR|USD_PROXY|USD_BRS_QUOTE|USDT_IRR|EUR_IRR|EUR_PROXY|AED_IRR|AED_PROXY)$/.test(f.symbol))continue;target.append(node('p',f.symbol+' · '+val(stale(f.captured_at)?null:f.price_toman)+' '+unit+' | '+f.source+' | '+fmt(f.captured_at)+(f.derived?' · PROXY':''),'muted'))}
+    const wrap=node('div');wrap.style.overflowX='auto';const table=node('table');table.style.cssText='width:100%;white-space:nowrap;font-size:12px';const head=node('tr');
+    for(const label of [tr('دارایی','Asset'),tr('بازار','Market'),tr('ورود دستی (تومان)','Manual (toman)'),tr('ارزش مرجع','Reference'),tr('حباب','Premium'),tr('ارز ضمنی','Implied FX'),tr('وضعیت','Valuation'),tr('منبع و زمان','Source / time')])head.append(node('th',label));
+    table.append(head);
+    for(const r of data.rows){
+     const p=premium(r),row=node('tr'),m=price(r),f=fair(r);
+     const manual=node('input');manual.type='number';manual.min='0';manual.step='any';manual.placeholder='—';manual.value=iranManual[r.code]||'';manual.style.width='110px';manual.setAttribute('aria-label',r.code+' manual toman');manual.onchange=()=>{iranManual[r.code]=manual.value;paint()};
+     const inputCell=node('td');inputCell.append(manual);
+     row.append(node('td',en?r.code:r.name_fa),node('td',val(m)),inputCell,node('td',val(f)),node('td',pct(p)+' / '+val(positive(m)&&positive(f)?m-f:null)),node('td',val(positive(m)&&positive(f)&&positive(r.foreign_value)?m/r.foreign_value:null)+' '+(r.quote_currency||'')),node('td',verdict(r,p)),node('td',(positive(Number(iranManual[r.code]))?'MANUAL':r.market_source||'—')+' | '+(r.reference_source||'—')+' | '+(r.fx_source||'—')+' | '+(r.reference_at?fmt(r.reference_at):'—')+' | FX '+(r.fx_at?fmt(r.fx_at):'—')+' | MKT '+(r.captured_at?fmt(r.captured_at):'—')));
+     table.append(row);
+    }
+    wrap.append(table);target.append(wrap);
+    const coin=data.rows.find(r=>r.code==='EMAMI'),gold=data.rows.find(r=>r.code==='GOLD18');
+    const calc=node('div');calc.append(node('h4',tr('محاسبه تبدیل سکه به طلا','Coin-to-gold swap calculator')));
+    for(const [label,value,setter,max] of [[tr('تعداد سکه','Coin count'),iranCoinCount,v=>iranCoinCount=v,100000],[tr('کسری فروش %','Sell cost %'),iranSellFee,v=>iranSellFee=v,99],[tr('هزینه خرید %','Buy cost %'),iranBuyFee,v=>iranBuyFee=v,99]]){
+      const l=node('label',label+' '),i=node('input');i.type='number';i.min='0';i.max=String(max);i.step='any';i.value=value;i.onchange=()=>{setter(i.value);paint()};l.append(i);calc.append(l);
+    }
+    const n=Number(iranCoinCount),sf=Number(iranSellFee),bf=Number(iranBuyFee);
+    if(coin&&gold&&positive(price(coin))&&positive(price(gold))&&positive(n)&&n<=100000&&sf>=0&&sf<100&&bf>=0&&bf<100){
+     const grams=n*price(coin)*(1-sf/100)/(price(gold)*(1+bf/100)), gain=grams*.75-n*data.coin_pure_grams;
+     calc.append(node('p',tr('طلای ۱۸ عیار قابل خرید: ','18K grams: ')+grams.toFixed(3)+tr(' گرم | تغییر طلای خالص: ',' g | Pure gold change: ')+gain.toFixed(3)+' g'));
+     if(premium(coin)>18&&premium(gold)!==null&&premium(gold)<2&&gain>0)calc.append(node('p',tr('هشدار اختلاف ارزش؛ نیازمند تأیید نرخ خرید و فروش واقعی.','Relative-value alert; verify executable bid/ask.'),'warn'));
+    }else calc.append(node('p',tr('قیمت معتبر یا قیمت دستی سکه و طلا وارد کنید.','Enter coin and gold quotes to calculate.'),'muted'));
+    calc.append(node('small',tr('هزینه‌ها فرض کاربرند؛ اختلاف وزن تضمین سود یا آربیتراژ بدون ریسک نیست.','Costs are assumptions; gold-weight gain is not guaranteed arbitrage.')));target.append(calc);
+   }
+  };
+  paint();
+ }catch{if(request===parityRequest)for(const t of targets)t.replaceChildren(node('p',tr('ماتریس ارزش‌گذاری معتبر در دسترس نیست','Verified valuation matrix unavailable'),'warn'))}
 }
 async function metalAnalysis(){
  const requestId=++metalAnalysisRequest;

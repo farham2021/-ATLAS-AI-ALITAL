@@ -89,7 +89,7 @@ window.atlasDeskPublic=async(path)=>{
   if(key==="/api/reports"){const v=s.reports?.[url.searchParams.get("cycle")];return reply(v?{...v,cycle:url.searchParams.get("cycle"),source:"JEV research snapshot",run:{completed_at:null,status:v.status},rows:v.rows||[]}: {status:"NO_DATA",rows:[],summary:"No JEV report generated"});}
   if(key==="/api/intelligence")return reply({radar:s.radar?.risk_radar||[],coverage:s.radar?.coverage||{},method:s.radar?.method,performance:{evaluated:null,hit_rate:null},signals:[],oos:s.oos_baseline});
   if(key==="/api/quant-risk")return missing("risk history not included in JEV");
-  if(key==="/api/iran-relative-value")return missing("verified Iran FX and retail prices not included in JEV");
+  if(key==="/api/iran-relative-value")return ir.intrinsic_matrix?reply({...ir.intrinsic_matrix,fx}):missing("Iran valuation matrix unavailable");
   return missing("public route not included in JEV");
  }catch(e){return missing(String(e.message||e))}
 };
