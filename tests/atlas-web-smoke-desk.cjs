@@ -17,7 +17,7 @@ else (async()=>{
  const browser=await chromium.launch({headless:true,args:['--disable-dev-shm-usage']});
  try{
  for(const [name,opts] of [['Desktop Chrome',{viewport:{width:1365,height:900}}],['iPhone 13',devices['iPhone 13']]]){
-  const context=await browser.newContext(opts),page=await context.newPage(),supabase=[],errors=[],snapshots=[];
+  const context=await browser.newContext({...opts,serviceWorkers:'block'}),page=await context.newPage(),supabase=[],errors=[],snapshots=[];
   page.on('request',req=>{const u=new URL(req.url());if(u.hostname.endsWith('.supabase.co'))supabase.push(u.href);if(u.pathname.endsWith('/atlas_state.jev.json'))snapshots.push(u.href)});
   page.on('pageerror',e=>errors.push(e.message));
   // Block external network so a regression cannot issue real DB traffic.
@@ -53,7 +53,7 @@ else (async()=>{
    await page.locator('#'+id).waitFor({state:'visible'});
   }
   // Test actual menu visibility and unique coverage, rather than source-code substrings.
-  const groups={home:['futures','home','opportunities','portfolio','laboratory'],markets:['charts','crypto','metals','iran','us'],macro:['news'],ai:['radar','operations','reports','alerts']};
+  const groups={home:['futures','home','opportunities','portfolio'],markets:['charts','crypto','metals','iran','us'],macro:['news'],ai:['radar','operations','reports','alerts']};
   assert.equal(await page.locator('#atlas-primary-nav button').count(),4);
   await page.locator('#futures').waitFor({state:'visible'});
   assert.equal(await page.locator('footer').count(),1);
@@ -69,6 +69,8 @@ else (async()=>{
    for(const id of Object.values(groups).flat().filter(id=>id!==ids[0]))assert(!(await page.locator('#'+id).isVisible()),'inactive panel visible: '+id);
   }
   await tab('futures','home');
+  assert.equal(await page.locator('#laboratory').count(),1);assert(!(await page.locator('#laboratory').isVisible()));assert.equal(await page.locator('#atlas-spot-lab').count(),1);assert.equal(await page.locator('#nav button[data-tab="laboratory"]').count(),0);
+  if(name==='iPhone 13'){const nav=await page.locator('#atlas-primary-nav').evaluate(x=>({position:getComputedStyle(x).position,top:x.getBoundingClientRect().top,bottom:x.getBoundingClientRect().bottom,height:innerHeight}));assert.equal(nav.position,'fixed');assert(nav.bottom<=nav.height+2&&nav.top>nav.height/2,'mobile navigation not at bottom');}
   await page.waitForFunction(()=>document.querySelector('#jev-mtf-matrix').textContent.includes('CROWDED_LONG'));
   await page.waitForFunction(()=>document.querySelector('#jev-mtf-matrix').textContent.includes('CROWDED_LONG'));
   assert.match(await page.locator('#jev-mtf-matrix tr[data-symbol="BTC"]').innerText(),/ALIGNED.*0\.04.*1,000,000.*CROWDED_LONG/s);

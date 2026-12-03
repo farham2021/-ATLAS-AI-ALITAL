@@ -1,0 +1,91 @@
+name: Build Android APK
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/build-android-apk.yml'
+      - 'scripts/build_atlas_app.py'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build-android-apk.yml'
+      - 'scripts/build_atlas_app.py'
+permissions:
+  contents: read
+concurrency:
+  group: atlas-android-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Prepare local web bundle and public read-only transport
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/atlas-cap"
+          python scripts/build_atlas_app.py --native "$RUNNER_TEMP/atlas-cap/www"
+          test -s "$RUNNER_TEMP/atlas-cap/www/index.html"
+          test -s "$RUNNER_TEMP/atlas-cap/www/assets/atlas-ui.js"
+          node --check "$RUNNER_TEMP/atlas-cap/www/assets/atlas-ui.js"
+      - name: Build Android debug APK (no external server URL or cloud credentials)
+        working-directory: ${{ runner.temp }}/atlas-cap
+        run: |
+          set -euo pipefail
+          npm init -y
+          npm install --save-exact @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/filesystem@6 @capacitor/share@6
+          cat > capacitor.config.json <<'JSON'
+          {"appId":"io.github.farham2021.atlas","appName":"ATLAS AI","webDir":"www","server":{"androidScheme":"https"},"android":{"allowMixedContent":false}}
+          JSON
+          npx cap add android
+          npx cap sync android
+          mkdir -p android/app/src/main/res/drawable-nodpi
+          cp www/icon-512.png android/app/src/main/res/drawable-nodpi/atlas_icon.png
+          python - <<'PY'
+          from pathlib import Path
+          p=Path("android/app/src/main/AndroidManifest.xml")
+          s=p.read_text().replace('@mipmap/ic_launcher_round','@drawable/atlas_icon').replace('@mipmap/ic_launcher','@drawable/atlas_icon')
+          p.write_text(s)
+          PY
+          cd android
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+      - name: Verify APK signature and bundled public application
+        working-directory: ${{ runner.temp }}/atlas-cap
+        run: |
+          set -euo pipefail
+          mkdir -p deliverables
+          cp android/app/build/outputs/apk/debug/app-debug.apk deliverables/ATLAS-Terminal.apk
+          cp package-lock.json deliverables/android-package-lock.json
+          signer="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)"
+          "$signer" verify --verbose deliverables/ATLAS-Terminal.apk
+          python - <<'PY'
+          from zipfile import ZipFile
+          from pathlib import Path
+          import hashlib
+          apk=Path("deliverables/ATLAS-Terminal.apk")
+          with ZipFile(apk) as z:
+              for path in ("assets/public/index.html","assets/public/assets/atlas-ui.js","assets/public/icon-512.png"):
+                  assert path in z.namelist(),path
+              assert not any(n.endswith(".jev.json") for n in z.namelist())
+              js=z.read("assets/public/assets/atlas-ui.js").decode()
+              assert 'https://farham2021.github.io/atlas-terminal/atlas_state.jev.json' in js
+              assert 'crypto.subtle.digest' in js
+          Path("deliverables/SHA256SUMS.txt").write_text(hashlib.sha256(apk.read_bytes()).hexdigest()+"  ATLAS-Terminal.apk\n")
+          print("APK signed and bundled public shell verified; debug build, not store release.")
+          PY
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ATLAS-Terminal-APK
+          path: ${{ runner.temp }}/atlas-cap/deliverables/
+          if-no-files-found: error
+          retention-days: 30

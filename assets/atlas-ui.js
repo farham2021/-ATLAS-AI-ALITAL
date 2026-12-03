@@ -4,13 +4,23 @@
 const src=document.currentScript?.src;
 const stateUrl=new URL("../atlas_state.jev.json",src||location.href);
 const candidates=[...new Set([stateUrl.href,new URL("./atlas_state.jev.json",location.href).href,new URL("../atlas_state.jev.json",location.href).href])].filter(x=>new URL(x).origin===location.origin);
+// Replaced only in the packaged Android build; public web origin checks remain intact.
+const NATIVE_STATE_URL=null;
 let pending=null, checked=0;
 function fresh(t,ms){const age=Date.now()-Date.parse(t);return Number.isFinite(age)&&age>=-300000&&age<=ms}
 async function state(){
+ if(navigator.onLine===false){pending=null;throw Error("Offline — market snapshot not refreshed");}
  if(pending&&Date.now()-checked<60000)return pending;
  checked=Date.now();
  pending=(async()=>{
-   let r;
+   let env,r;
+   if(NATIVE_STATE_URL&&window.Capacitor?.isNativePlatform?.()){
+     const http=window.Capacitor.Plugins?.CapacitorHttp;
+     if(!http)throw Error("Native public transport unavailable");
+     const res=await http.get({url:NATIVE_STATE_URL,headers:{"Cache-Control":"no-cache","Accept":"application/json"},connectTimeout:10000,readTimeout:10000,responseType:"json"});
+     if(res.status!==200)throw Error("JEV HTTP "+res.status);
+     env=typeof res.data==="string"?JSON.parse(res.data):res.data;
+   }else{
    // Only a missing path permits fallback; corrupt or stale bytes must fail closed.
    for(const url of candidates){
      r=await fetch(url,{cache:"no-cache",signal:AbortSignal.timeout(10000)});
@@ -18,8 +28,9 @@ async function state(){
      if(r.status!==404)throw Error("JEV HTTP "+r.status);
    }
    if(!r?.ok)throw Error("JEV snapshot missing at all same-origin paths");
-   const env=await r.json();
-   if(env.schema!=="ATLAS_JEV_V3"||typeof env.payload!=="string"||env.payload.length>1000000||!crypto.subtle)throw Error("JEV envelope");
+   env=await r.json();
+   }
+   if(!env||env.schema!=="ATLAS_JEV_V3"||typeof env.payload!=="string"||env.payload.length>1000000||!crypto.subtle)throw Error("JEV envelope");
    const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(env.payload));
    const hash=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,"0")).join("");
    if(hash!==env.sha256)throw Error("JEV hash");
