@@ -194,3 +194,106 @@ jobs:
             sleep 10
           done
           exit 1
+
+  sync-huggingface:
+    name: Sync Desk App & JEV Data to Hugging Face Space
+    needs: deploy
+    if: needs.deploy.result == 'success' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: github-pages
+          path: ${{ runner.temp }}/atlas-pages-artifact
+      - name: Extract and validate exact published public site
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/atlas-hf-public"
+          tar -xf "$RUNNER_TEMP/atlas-pages-artifact/artifact.tar" -C "$RUNNER_TEMP/atlas-hf-public"
+          python atlas_core.py --validate-site "$RUNNER_TEMP/atlas-hf-public"
+          test -s "$RUNNER_TEMP/atlas-hf-public/desk/index.html"
+          test -s "$RUNNER_TEMP/atlas-hf-public/assets/atlas-ui.js"
+          test -s "$RUNNER_TEMP/atlas-hf-public/desk/manifest.webmanifest"
+      - name: Publish static mirror using existing HF_TOKEN
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_SPACE_URL: https://huggingface.co/spaces/Alijafarital/atlas-terminal
+          GIT_TERMINAL_PROMPT: '0'
+          GIT_LFS_SKIP_SMUDGE: '1'
+        run: |
+          set -euo pipefail
+          if [[ -z "$HF_TOKEN" ]]; then
+            echo "::error::HF_TOKEN is not configured in this repository"
+            exit 1
+          fi
+          askpass="$(mktemp "$RUNNER_TEMP/hf-askpass.XXXXXX")"
+          trap 'rm -f "$askpass"' EXIT
+          cat >"$askpass" <<'SH'
+          #!/bin/sh
+          case "$1" in
+            *Username*) printf '%s\n' 'Alijafarital';;
+            *Password*) printf '%s\n' "$HF_TOKEN";;
+            *) exit 1;;
+          esac
+          SH
+          chmod 700 "$askpass"
+          export GIT_ASKPASS="$askpass"
+          space="$RUNNER_TEMP/atlas-hf-space"
+          git clone --single-branch --branch main "$HF_SPACE_URL" "$space"
+          git -C "$space" config user.name "atlas-bot"
+          git -C "$space" config user.email "atlas-bot@users.noreply.github.com"
+          export ATLAS_HF_PUBLIC="$RUNNER_TEMP/atlas-hf-public"
+          export ATLAS_HF_SPACE="$space"
+          python - <<'PY'
+          import os, re, shutil
+          from pathlib import Path
+          source=Path(os.environ["ATLAS_HF_PUBLIC"])
+          target=Path(os.environ["ATLAS_HF_SPACE"])
+          names=("index.html","404.html","atlas-dashboard.html","atlas_state.jev.json","coinglass_snapshot.json","assets","desk","docs","jev")
+          for name in names:
+              src=source/name
+              if not src.exists():continue
+              if src.is_symlink() or any(p.is_symlink() for p in src.rglob("*")):raise SystemExit("Unexpected symlink in public artifact")
+              dest=target/name
+              if dest.is_symlink() or (dest.is_dir() and any(p.is_symlink() for p in dest.rglob("*"))):raise SystemExit("Unexpected Space symlink")
+              if src.is_dir():shutil.copytree(src,dest,dirs_exist_ok=True)
+              else:shutil.copy2(src,dest)
+          readme=target/"README.md"
+          if readme.is_symlink():raise SystemExit("Unexpected README symlink")
+          content=readme.read_text(encoding="utf-8") if readme.exists() else ""
+          m=re.match(r"\A---\r?\n(.*?)\r?\n---(?:\r?\n|$)",content,re.S)
+          if m:
+              meta=m.group(1)
+              sdk=re.search(r"(?m)^sdk:\s*([^\r\n#]+)",meta)
+              if sdk and sdk.group(1).strip().strip("'\"")!="static":
+                  raise SystemExit("Existing Space SDK is not static; refusing to overwrite its configuration")
+              if re.search(r"(?m)^app_build_command:",meta):
+                  raise SystemExit("Existing custom Space build command requires review")
+              meta=re.sub(r"(?m)^app_file:[^\r\n]*\r?\n?","",meta)
+              if not sdk:meta+="\nsdk: static"
+              content="---\n"+meta.rstrip()+"\napp_file: desk/index.html\n---\n"+content[m.end():]
+          else:
+              content="---\ntitle: ATLAS AI\nsdk: static\napp_file: desk/index.html\n---\n"+content
+          readme.write_text(content,encoding="utf-8")
+          PY
+          cd "$space"
+          git lfs install --local
+          git lfs track "*.png"
+          git add -- README.md .gitattributes index.html 404.html atlas-dashboard.html atlas_state.jev.json coinglass_snapshot.json assets desk docs jev
+          if git diff --cached --quiet; then
+            echo "HF_SYNC_UNCHANGED: public files already match"
+          else
+            git commit -m "Sync verified ATLAS public site and JEV snapshot from $GITHUB_SHA"
+            git push origin HEAD:main
+            echo "HF_SYNC_PUSHED: $(git rev-parse HEAD)"
+          fi
+          remote="$(git ls-remote origin refs/heads/main | cut -f1)"
+          test "$remote" = "$(git rev-parse HEAD)"
+          echo "HF_SYNC_VERIFIED: remote commit matches"
