@@ -1,7 +1,6 @@
 name: ATLAS Futures V2 Canonical Shadow
 on:
-  schedule:
-    - cron: '25 * * * *'
+  # Legacy database jobs: manual recovery only while cloud database is restricted.
   workflow_dispatch:
     inputs:
       telegram_diagnostic:

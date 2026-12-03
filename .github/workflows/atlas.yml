@@ -1,14 +1,7 @@
 name: ATLAS v12 Multi-Asset Self-Healing
 
 on:
-  schedule:
-    # Hourly storage-only wake; report slots take priority when due.
-    - cron: "17,47 * * * *"
-    # Tehran report targets: DEEP4H 12:05, DAILY16 16:05, NIGHTLY23 23:05.
-    # GitHub cron is UTC; Tehran is currently UTC+03:30. Primary/recovery wakes
-    # run at +2/+32 minutes so delayed scheduled starts remain inside the guard window.
-    # The guard is authoritative for mode selection, Tehran-local keys and dedupe.
-    - cron: "7,37 8,9,12,13,19,20 * * *"
+  # Legacy database jobs: manual recovery only while cloud database is restricted.
   workflow_dispatch:
     inputs:
       cycle_mode:

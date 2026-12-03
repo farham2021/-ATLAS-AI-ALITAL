@@ -2,9 +2,7 @@ name: ATLAS Iran Data Plane
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "17 * * * *"
-
+  # Legacy database jobs: manual recovery only while cloud database is restricted.
 concurrency:
   group: atlas-iran-data-plane
   cancel-in-progress: true

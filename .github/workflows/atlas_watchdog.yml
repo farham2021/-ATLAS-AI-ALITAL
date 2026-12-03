@@ -1,7 +1,6 @@
 name: ATLAS Independent Self-Healing Watchdog
 on:
-  schedule:
-    - cron: "41 * * * *"
+  # Legacy database jobs: manual recovery only while cloud database is restricted.
   workflow_dispatch:
 permissions:
   contents: read

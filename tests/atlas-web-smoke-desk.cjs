@@ -13,7 +13,7 @@ else (async()=>{
  const {chromium,devices}=require('playwright');
  const url=process.env.ATLAS_TEST_URL||'http://127.0.0.1:8765/desk/';
  const origin=new URL(url).origin;
- const browser=await chromium.launch({headless:true});
+ const browser=await chromium.launch({headless:true,args:['--disable-dev-shm-usage']});
  try{
  for(const [name,opts] of [['Desktop Chrome',{viewport:{width:1365,height:900}}],['iPhone 13',devices['iPhone 13']]]){
   const context=await browser.newContext(opts),page=await context.newPage(),supabase=[],errors=[],snapshots=[];
@@ -99,6 +99,20 @@ else (async()=>{
   await tab('futures','home');
   await page.waitForFunction(()=>document.querySelectorAll('#fSymbol option').length===2);
   await page.locator('#fSymbol').selectOption('BTC');assert.equal(await page.locator('#fEntry').inputValue(),'100');assert.equal(await page.locator('#fSl').inputValue(),'90');assert.equal(await page.locator('#fTp2').inputValue(),'125');assert.match(await page.locator('#fSetupStatus').innerText(),/RESEARCH_ONLY/);
+  await page.locator('#fPaper').click();
+  assert.match(await page.locator('#fResult').innerText(),/Paper saved locally/);
+  assert.match(await page.locator('#paperOrders').innerText(),/BTC.*OPEN/s);
+  await page.locator('#paperOrders input').nth(0).fill('120');await page.locator('#paperOrders input').nth(1).fill('1');await page.locator('#paperOrders button').click();
+  assert.match(await page.locator('#paperOrders').innerText(),/CLOSED.*Net simulated PnL/s);
+  await tab('portfolio','home');await page.locator('#journalNote').fill('offline journal fixture');await page.locator('#journalAddNote').click();
+  const backup=await page.evaluate(()=>window.AtlasJournal.exportJSON());assert.equal(JSON.parse(backup).records.length,2);
+  await page.locator('#journalImport').setInputFiles({name:'backup.json',mimeType:'application/json',buffer:Buffer.from(backup)});
+  await page.waitForFunction(()=>document.querySelector('#journalStatus').textContent.includes('Backup merged'));
+  assert.equal(await page.evaluate(()=>window.AtlasJournal.load().length),2);
+  await page.locator('#journalImport').setInputFiles({name:'bad.json',mimeType:'application/json',buffer:Buffer.from('{"schema":"bad"}')});
+  await page.waitForFunction(()=>document.querySelector('#journalStatus').textContent.includes('Import rejected'));
+  assert.equal(await page.evaluate(()=>window.AtlasJournal.load().length),2);
+  await tab('futures','home');await page.waitForFunction(()=>document.querySelectorAll('#fSymbol option').length===2);
   await page.locator('#fSymbol').selectOption('ETH');assert.equal(await page.locator('#fEntry').inputValue(),'');assert.equal(await page.locator('#fSide').inputValue(),'');assert.match(await page.locator('#fSetupStatus').innerText(),/WAIT/);assert(await page.locator('#fPaper').isDisabled());assert.equal(await page.locator('#paperChart').getAttribute('data-chart-symbol'),'BYBIT:ETHUSDT.P');
   await page.locator('#language').selectOption('en');
   const locale=await page.evaluate(()=>({en:document.documentElement.lang,utc:fmt('2026-11-13T16:26:08Z'),fa:(()=>{const old=currentLang;currentLang='fa';const v=fmt('2026-11-13T16:26:08Z');currentLang=old;return v})()}));
@@ -110,13 +124,14 @@ else (async()=>{
   // The mobile emulation viewport is the relevant responsive-layout evidence.
   // Full-document capture of the wide market table can exceed Chromium's compositor bounds.
   await page.evaluate(()=>window.scrollTo(0,0));
-  await page.screenshot({path:'atlas-desk-'+name.replaceAll(' ','-')+'.png',fullPage:name==='Desktop Chrome',animations:'disabled',caret:'hide'});
+  await page.screenshot({path:'atlas-desk-'+name.replaceAll(' ','-')+'.png',fullPage:false,animations:'disabled',caret:'hide'});
   // Verify the published compatibility alias with canonical state still returning 404.
   const alias=new URL('../docs/',url).href;
   const aliasTracked=new URL(alias);aliasTracked.searchParams.set('utm_medium','test');aliasTracked.searchParams.set('keep','1');
   const aliasResponse=await page.goto(aliasTracked.href,{waitUntil:'domcontentloaded'});
   assert.equal(new URL(page.url()).searchParams.get('keep'),'1');assert(!new URL(page.url()).searchParams.has('utm_medium'));
   assert(aliasResponse.ok(),name+' docs page unavailable');
+  assert.equal(await page.evaluate(()=>window.AtlasJournal.load().length),2);
   await page.waitForFunction(()=>document.querySelectorAll('#cryptolist .row').length===50);
   assert(snapshots.some(x=>x.endsWith('/docs/atlas_state.jev.json')),name+' docs copy fallback not exercised');
   await tab('metals','markets');await page.locator('#metalSymbol').selectOption('XAUUSD');await page.locator('#metalAnalyze').click();

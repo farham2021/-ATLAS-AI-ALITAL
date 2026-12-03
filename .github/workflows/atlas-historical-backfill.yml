@@ -1,8 +1,6 @@
 name: ATLAS Historical Data Maintenance
 on:
-  schedule:
-    - cron: '37 3 * * *'
-    - cron: '11 */4 * * *'
+  # Legacy database jobs: manual recovery only while cloud database is restricted.
   workflow_dispatch:
     inputs:
       task:
