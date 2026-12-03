@@ -57,7 +57,7 @@ jobs:
               return {v['cron'] for v in docs[name]['on'].get('schedule',[])}
           manual_only={'atlas_early_risk.yml','atlas-live-market-collector.yml','atlas-research-walkforward.yml','atlas_watchdog.yml','iran_data_plane.yml','atlas-futures-v2-shadow.yml','atlas.yml'}
           expected={name:set() for name in manual_only}
-          expected.update({'atlas-historical-backfill.yml': {'37 3 * * *','11 */4 * * *'},'atlas-paper-trade-setups.yml': {'15 1,5,9,13,17,21 * * *'},'atlas-liquidity.yml': {'7,37 * * * *'},'atlas-web-pages.yml': {'5 */4 * * *'},'atlas-api-reliability.yml': {'37 */4 * * *'}})
+          expected.update({'atlas-historical-backfill.yml': {'37 3 * * *','11 */4 * * *'},'atlas-paper-trade-setups.yml': {'15 1,5,9,13,17,21 * * *'},'atlas-liquidity.yml': {'7,37 * * * *'},'atlas-web-pages.yml': {'5 * * * *'},'atlas-api-reliability.yml': {'37 */4 * * *'}})
           for name in manual_only:
               assert 'workflow_dispatch' in docs[name]['on'],name
           for name,job in [('atlas-paper-trade-setups.yml','paper-setups'),('atlas-liquidity.yml','scan'),('atlas-web-pages.yml','build'),('atlas-historical-backfill.yml','daily-history'),('atlas-historical-backfill.yml','closed-ohlcv')]:

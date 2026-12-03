@@ -24,7 +24,8 @@ async function state(){
    const hash=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,"0")).join("");
    if(hash!==env.sha256)throw Error("JEV hash");
    const data=JSON.parse(env.payload);
-   if(data.schema!=="ATLAS_JEV_V3"||!fresh(data.ts_utc,5*3600000))throw Error("JEV stale");
+   if(data.schema!=="ATLAS_JEV_V3")throw Error("JEV schema");
+   if(!fresh(data.ts_utc,5*3600000))throw Error("JEV stale — snapshot UTC: "+String(data.ts_utc||"unknown"));
    return data;
  })();
  try{return await pending}catch(e){pending=null;throw e}
