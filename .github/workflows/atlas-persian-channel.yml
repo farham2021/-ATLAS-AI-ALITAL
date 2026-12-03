@@ -3,6 +3,11 @@ on:
   schedule:
     - cron: '35 1,5,9,13,17,21 * * *'
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/atlas-persian-channel.yml'
+      - 'atlas_telegram_broadcaster.py'
 permissions:
   contents: write
 concurrency:
@@ -23,8 +28,8 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -z "$TELEGRAM_TOKEN" || -z "$TELEGRAM_CHANNEL_ID" ]]; then
-            echo "NOT_CONFIGURED: explicit channel credentials missing"
-            exit 0
+            echo "::error::NOT_CONFIGURED: explicit channel credentials missing"
+            exit 1
           fi
           export ATLAS_CHANNEL_LEDGER="$RUNNER_TEMP/atlas-channel-ledger"
           git config user.name "ATLAS Channel Bot"

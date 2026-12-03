@@ -18,6 +18,28 @@ def record(root,key,data):
     git(root,"commit","-m","Channel digest "+data["status"]+" "+key[:12])
     git(root,"push","origin","HEAD:refs/heads/atlas-channel-ledger")
 
+def telegram_call(token,method,params=None):
+    try:
+        req=urllib.request.Request("https://api.telegram.org/bot"+token+"/"+method,data=urllib.parse.urlencode(params or {}).encode())
+        with urllib.request.urlopen(req,timeout=20) as res:result=json.loads(res.read(100000))
+        if result.get("ok") is not True:raise ValueError("Telegram API rejected request")
+        return result["result"]
+    except Exception:
+        raise RuntimeError("Telegram "+method+" failed; no credentials printed") from None
+
+def verify_channel(token,channel):
+    try:
+        bot=telegram_call(token,"getMe")
+        chat=telegram_call(token,"getChat",{"chat_id":channel})
+        if chat.get("type")!="channel":raise ValueError("destination is not a channel")
+        member=telegram_call(token,"getChatMember",{"chat_id":chat["id"],"user_id":bot["id"]})
+        if not (member.get("status")=="creator" or (member.get("status")=="administrator" and member.get("can_post_messages") is True)):
+            raise ValueError("bot lacks channel posting permission")
+        print("CHANNEL_ACCESS_VERIFIED: bot can post")
+        return str(chat["id"])
+    except Exception:
+        raise SystemExit("CHANNEL_ACCESS_UNVERIFIED: check existing channel secret and bot admin posting permission") from None
+
 def main():
     token=os.getenv("TELEGRAM_TOKEN","").strip()
     channel=os.getenv("TELEGRAM_CHANNEL_ID","").strip()
@@ -27,6 +49,7 @@ def main():
     state=validate_snapshot(Path("atlas_state.jev.json").read_bytes())
     brief=state.get("persian_brief")
     if not brief:raise SystemExit("No verified Persian brief")
+    channel=verify_channel(token,channel)
     root=Path(os.environ["ATLAS_CHANNEL_LEDGER"])
     stamp=utc_now();cycle=stamp.strftime("%Y-%m-%d")+"T"+str(stamp.hour//4*4).zfill(2)
     dest=hashlib.sha256(channel.encode()).hexdigest()
