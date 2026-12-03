@@ -83,7 +83,9 @@ jobs:
           assert docs['atlas-web-pages.yml']['jobs']['deploy']['if'].startswith("github.ref == 'refs/heads/main'")
           pages=docs['atlas-web-pages.yml']
           plan=next(s for s in pages['jobs']['plan']['steps'] if s.get('id')=='decision')
-          assert plan['env']['TRIGGER_SCHEDULE']=="${{ github.event.schedule }}"
+          # Construct the literal expression at runtime so Actions cannot expand it in this test.
+          expected_schedule_expression=chr(36)+"{{ github.event.schedule }}"
+          assert plan["env"]["TRIGGER_SCHEDULE"]==expected_schedule_expression,(plan["env"]["TRIGGER_SCHEDULE"],expected_schedule_expression)
           assert '"47 * * * *"' in plan['run'] and 'age>4500' in plan['run']
           assert pages['jobs']['build']['needs']=='plan'
           assert pages['jobs']['build']['if']=="needs.plan.outputs.refresh == 'true'"
