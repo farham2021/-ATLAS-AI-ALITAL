@@ -93,7 +93,7 @@ window.atlasJevMetal=async(symbol)=>{
 // Explicit opt-in only: public spot ranking. Never intercept private or account calls.
 window.atlasJevTop50=async()=>{
  const data=await state();
- if(!data.top50||!Array.isArray(data.top50.items)||data.top50.items.length!==50)throw Error("JEV top50 unavailable");
+ if(!data.top50||!Array.isArray(data.top50.items)||data.top50.items.length<1||data.top50.items.length>50)throw Error("JEV top50 unavailable");
  return data.top50;
 };
 function render(data){
