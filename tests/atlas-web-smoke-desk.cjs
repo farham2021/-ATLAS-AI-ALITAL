@@ -36,7 +36,7 @@ else (async()=>{
   assert((await page.locator('#notice').innerText()).includes(old.ts_utc));
   assert.equal(await page.locator('#jev-mtf-matrix tr[data-symbol]').count(),0);
   expired=false;
-  await page.locator('#refresh').click();
+  await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),page.locator('#refresh').click()]);
   await page.waitForFunction(()=>document.querySelectorAll('#cryptolist .row').length===50);
   assert(!((await page.locator('#notice').innerText()).includes('JEV stale')));
   await page.unroute('**/atlas_state.jev.json');
