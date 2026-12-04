@@ -36,8 +36,15 @@ def repair_entrypoint(content):
 def prepare(source,target,repair=False):
     readme=checked(target,"README.md")
     original=readme.read_bytes()
-    require_static(original.decode("utf-8"),repair=repair)
-    expected=repair_entrypoint(original.decode("utf-8")).encode("utf-8") if repair else original
+    text=original.decode("utf-8")
+    require_static(text,repair=True)
+    # The static entrypoint is a deployment contract. Repair only if it drifts;
+    # normal syncs preserve the exact bytes, including formatting and description.
+    meta=re.match(r"\A---\r?\n(.*?)\r?\n---(?:\r?\n|$)",text,re.S).group(1)
+    app=re.findall(r"(?m)^app_file:[ \t]*([^\r\n#]+)",meta)
+    drift=not app or app[0].strip().strip("'\"")!="index.html" or bool(re.search(r"(?m)^app_port:",meta))
+    repair=repair or drift
+    expected=repair_entrypoint(text).encode("utf-8") if drift else original
     pairs=[]
     for name in NAMES:
         src=checked(source,name)
@@ -56,13 +63,13 @@ def prepare(source,target,repair=False):
         if src.suffix==".html":
             dest.write_text(src.read_text(encoding="utf-8").replace("../assets/","./assets/"),encoding="utf-8")
         else:shutil.copy2(src,dest)
-    if repair and expected!=original:readme.write_bytes(expected)
+    if expected!=original:readme.write_bytes(expected)
     if readme.read_bytes()!=expected:raise RuntimeError("README changed unexpectedly")
     print("HF_STATIC_BUNDLE_PREPARED: sdk=static; root dashboard and desk aliases")
-    print("HF_README_REPAIR_APPLIED" if repair and expected!=original else "HF_README_BYTE_IDENTICAL")
+    print("HF_README_REPAIR_APPLIED" if expected!=original else "HF_README_BYTE_IDENTICAL")
 
 def self_test():
-    sample=b"---\r\ntitle: ATLAS AI\r\nsdk: static\r\napp_file: desk/index.html\r\n---\r\nDescription\r\n"
+    sample=b"---\r\ntitle: ATLAS AI\r\nsdk: static\r\napp_file: index.html\r\n---\r\nDescription\r\n"
     with tempfile.TemporaryDirectory() as d:
         base=Path(d);source=base/"source";target=base/"target"
         source.mkdir();target.mkdir()
@@ -79,8 +86,13 @@ def self_test():
         assert (target/"index.html").read_text()=='<script src="./assets/atlas-ui.js"></script>'
         assert "app_file: index.html" in repair_entrypoint(sample.decode())
         assert "app_port:" not in repair_entrypoint(sample.decode().replace("sdk: static","sdk: static\r\napp_port: 7860"))
-        prepare(source,target,repair=True)
-        assert b"app_file: index.html" in (target/"README.md").read_bytes()
+        legacy=sample.replace(b"app_file: index.html",b"app_file: desk/index.html\r\napp_port: 7860")
+        (target/"README.md").write_bytes(legacy)
+        prepare(source,target)
+        fixed=(target/"README.md").read_bytes()
+        assert b"app_file: index.html" in fixed and b"app_port:" not in fixed
+        prepare(source,target)
+        assert (target/"README.md").read_bytes()==fixed
         (target/"README.md").write_bytes(sample.replace(b"sdk: static",b"sdk: docker"))
         (source/"index.html").write_text("new")
         try:prepare(source,target)
