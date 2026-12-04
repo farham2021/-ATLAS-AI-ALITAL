@@ -307,7 +307,10 @@ jobs:
           cd "$space"
           git lfs install --local
           git lfs track "*.png"
-          git add -- README.md .gitattributes index.html 404.html atlas-dashboard.html atlas_state.jev.json coinglass_snapshot.json assets desk docs jev
+          git add -- .gitattributes index.html 404.html atlas-dashboard.html atlas_state.jev.json coinglass_snapshot.json assets desk docs jev
+          git diff --exit-code HEAD -- README.md
+          git diff --cached --exit-code -- README.md
+          echo 'HF_README_PRESERVED: no metadata changes staged'
           if git diff --cached --quiet; then
             echo "HF_SYNC_UNCHANGED: public files already match"
           else

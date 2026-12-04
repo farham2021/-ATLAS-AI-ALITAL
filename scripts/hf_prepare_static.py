@@ -1,4 +1,4 @@
-"""Synchronize the validated public site and normalize HF Static Space metadata."""
+"""Synchronize validated public site without changing existing HF Space metadata."""
 import os
 from pathlib import Path
 import re
@@ -7,15 +7,19 @@ import tempfile
 import sys
 
 NAMES=("index.html","404.html","atlas-dashboard.html","atlas_state.jev.json","coinglass_snapshot.json","assets","desk","docs","jev")
-def static_readme(content):
+
+def require_static(content):
     m=re.match(r"\A---\r?\n(.*?)\r?\n---(?:\r?\n|$)",content,re.S)
-    meta=m.group(1) if m else "title: ATLAS AI"
-    sdk=re.search(r"(?m)^sdk:\s*([^\r\n#]+)",meta)
-    kind=sdk.group(1).strip().strip("'\"") if sdk else None
-    if kind not in (None,"static","docker"):raise ValueError("Unexpected Space SDK")
-    if re.search(r"(?m)^app_build_command:",meta):raise ValueError("Custom build command requires review")
-    meta=re.sub(r"(?m)^(sdk|app_file|app_port|sdk_version):[^\r\n]*\r?\n?","",meta).rstrip()
-    return "---\n"+meta+"\nsdk: static\napp_file: desk/index.html\n---\n"+(content[m.end():] if m else content)
+    if not m:raise ValueError("HF README metadata missing; refusing to modify it")
+    meta=m.group(1)
+    sdk=re.findall(r"(?m)^sdk:[ \t]*([^\r\n#]+)",meta)
+    if len(sdk)!=1 or sdk[0].strip().strip("'\"")!="static":
+        raise ValueError("HF SDK is not static; refusing to change README or publish")
+    if re.search(r"(?m)^app_build_command:",meta):
+        raise ValueError("Custom build command requires review")
+    app=re.findall(r"(?m)^app_file:[ \t]*([^\r\n#]+)",meta)
+    if len(app)!=1 or app[0].strip().strip("'\"") not in ("desk/index.html","index.html","./desk/index.html","./index.html"):
+        raise ValueError("Unexpected HF app_file; README preserved")
 
 def checked(base,name):
     p=base/name
@@ -24,35 +28,41 @@ def checked(base,name):
 
 def prepare(source,target):
     readme=checked(target,"README.md")
-    content=readme.read_text(encoding="utf-8") if readme.exists() else ""
-    normalized=static_readme(content)
+    original=readme.read_bytes()
+    require_static(original.decode("utf-8"))
+    pairs=[]
     for name in NAMES:
         src=checked(source,name)
         if not src.exists():raise ValueError("Missing public artifact: "+name)
-        dest=checked(target,name)
+        pairs.append((src,checked(target,name)))
+    for src,dest in pairs:
         if src.is_dir():shutil.copytree(src,dest,dirs_exist_ok=True)
         else:shutil.copy2(src,dest)
-    readme.write_text(normalized,encoding="utf-8")
-    print("HF_STATIC_BUNDLE_PREPARED: sdk=static app_file=desk/index.html; no app_port")
+    if readme.read_bytes()!=original:raise RuntimeError("README changed unexpectedly")
+    print("HF_STATIC_BUNDLE_PREPARED: sdk=static; README byte-for-byte unchanged")
 
 def self_test():
-    sample="---\ntitle: ATLAS AI\nsdk: docker\napp_port: 7860\napp_file: old.html\n---\nDescription\n"
-    result=static_readme(sample)
-    assert "sdk: static\n" in result and "app_file: desk/index.html\n" in result
-    assert "app_port:" not in result and "sdk: docker" not in result
-    assert result.endswith("Description\n") and static_readme(result)==result
+    sample=b"---\r\ntitle: ATLAS AI\r\nsdk: static\r\napp_file: desk/index.html\r\n---\r\nDescription\r\n"
     with tempfile.TemporaryDirectory() as d:
         base=Path(d);source=base/"source";target=base/"target"
         source.mkdir();target.mkdir()
-        (target/"README.md").write_text(sample)
+        (target/"README.md").write_bytes(sample)
         for name in NAMES:
             p=source/name
             if "." in name:p.write_text("test")
             else:p.mkdir();(p/"fixture.txt").write_text("test")
+        (source/"README.md").write_text("sdk: docker")
         prepare(source,target)
         assert (target/"desk/fixture.txt").read_text()=="test"
-        assert (target/"README.md").read_text()==result
-    print("HF static metadata and public copy self-test PASS")
+        assert (target/"README.md").read_bytes()==sample
+        (target/"README.md").write_bytes(sample.replace(b"sdk: static",b"sdk: docker"))
+        (source/"index.html").write_text("new")
+        try:prepare(source,target)
+        except ValueError:pass
+        else:raise AssertionError("Docker SDK was not rejected")
+        assert (target/"index.html").read_text()=="test"
+        assert b"sdk: docker" in (target/"README.md").read_bytes()
+    print("HF static guard, README preservation and Docker rejection self-test PASS")
 
 if __name__=="__main__":
     if "--self-test" in sys.argv:self_test()
