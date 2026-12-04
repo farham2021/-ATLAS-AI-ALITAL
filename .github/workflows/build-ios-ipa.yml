@@ -1,0 +1,124 @@
+name: Build iOS IPA
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build-ios-ipa.yml'
+      - 'scripts/build_atlas_app.py'
+      - 'docs/**'
+      - 'assets/**'
+permissions:
+  contents: read
+concurrency:
+  group: atlas-ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Prepare identical native web shell
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/atlas-ios"
+          python scripts/build_atlas_app.py --native "$RUNNER_TEMP/atlas-ios/www"
+          test -s "$RUNNER_TEMP/atlas-ios/www/index.html"
+          node --check "$RUNNER_TEMP/atlas-ios/www/assets/atlas-ui.js"
+          echo "ATLAS iOS native shell ready"
+      - name: Create iOS Xcode project with Capacitor
+        working-directory: ${{ runner.temp }}/atlas-ios
+        run: |
+          set -euo pipefail
+          npm init -y
+          npm install --save-exact @capacitor/core@6 @capacitor/cli@6 @capacitor/ios@6 @capacitor/filesystem@6 @capacitor/share@6
+          cat > capacitor.config.json <<'JSON'
+          {"appId":"io.github.farham2021.atlas","appName":"ATLAS AI","webDir":"www","server":{"iosScheme":"capacitor","hostname":"localhost"},"ios":{"contentInset":"automatic"}}
+          JSON
+          npx cap add ios
+          npx cap sync ios
+          xcodebuild -version
+          test -d ios/App/App.xcworkspace
+          # iOS App Store icon must be opaque RGB and 1024x1024.
+          python - <<'PY'
+          import json,os,sys
+          from pathlib import Path
+          sys.path.insert(0,str(Path(os.environ["GITHUB_WORKSPACE"])/"scripts"))
+          from build_atlas_app import png_icon
+          folder=Path("ios/App/App/Assets.xcassets/AppIcon.appiconset")
+          folder.mkdir(parents=True,exist_ok=True)
+          png_icon(folder/"AppIcon-1024.png",1024)
+          (folder/"Contents.json").write_text(json.dumps({"images":[{"filename":"AppIcon-1024.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"author":"xcode","version":1}}))
+          PY
+      - name: Compile unsigned iPhone and iPad device app
+        working-directory: ${{ runner.temp }}/atlas-ios
+        run: |
+          set -euo pipefail
+          xcodebuild -workspace ios/App/App.xcworkspace -scheme App \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/atlas-device-build" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            DEVELOPMENT_TEAM="" ONLY_ACTIVE_ARCH=NO build
+      - name: Package unsigned IPA and verify arm64 and JEV bundle
+        working-directory: ${{ runner.temp }}/atlas-ios
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/atlas-device-build/Build/Products/Release-iphoneos/App.app"
+          test -d "$app"
+          mkdir -p deliverables Payload
+          ditto "$app" Payload/App.app
+          ditto -c -k --keepParent Payload deliverables/ATLAS-Terminal-UNSIGNED.ipa
+          python - <<'PY'
+          import hashlib,plistlib,subprocess
+          from zipfile import ZipFile
+          from pathlib import Path
+          p=Path("deliverables/ATLAS-Terminal-UNSIGNED.ipa")
+          with ZipFile(p) as z:
+              for n in ("Payload/App.app/Info.plist","Payload/App.app/public/index.html","Payload/App.app/public/assets/atlas-ui.js","Payload/App.app/public/icon-512.png"):
+                  assert n in z.namelist(),n
+              info=plistlib.loads(z.read("Payload/App.app/Info.plist"))
+              assert info["CFBundleIdentifier"]=="io.github.farham2021.atlas"
+              assert not any(n.endswith(".jev.json") for n in z.namelist())
+              js=z.read("Payload/App.app/public/assets/atlas-ui.js").decode()
+              assert "https://farham2021.github.io/atlas-terminal/atlas_state.jev.json" in js
+              assert "crypto.subtle.digest" in js
+              assert "atlas-brand-footer" in z.read("Payload/App.app/public/index.html").decode()
+              binary=Path("Payload/App.app")/info["CFBundleExecutable"]
+              assert "arm64" in subprocess.check_output(["lipo","-archs",str(binary)],text=True)
+          Path("deliverables/SHA256SUMS.txt").write_text(hashlib.sha256(p.read_bytes()).hexdigest()+"  "+p.name+"\n")
+          print("Unsigned iOS arm64 device bundle verified; device signing remains required.")
+          PY
+          cp package-lock.json deliverables/ios-package-lock.json
+          cat > deliverables/INSTALL.txt <<'TXT'
+          ATLAS AI — unsigned iOS device build
+          This IPA is NOT directly installable and is NOT an App Store or TestFlight release.
+          Personal testing: use the Xcode project on macOS, sign in with your Apple Account,
+          choose your Personal Team in Signing & Capabilities, and run on your connected iPhone.
+          Free provisioning expires after seven days. No Apple credentials are stored in GitHub.
+          Source project: npm ci; npx cap sync ios; open ios/App/App.xcworkspace.
+          Native market data uses the existing public GitHub Pages JEV endpoint.
+          Paper research only; no real orders. Runtime testing on a physical iPhone is still required.
+          TXT
+      - name: Package Xcode project for personal signing
+        working-directory: ${{ runner.temp }}/atlas-ios
+        run: |
+          set -euo pipefail
+          mkdir -p xcode-project
+          cp package.json package-lock.json capacitor.config.json xcode-project/
+          ditto www xcode-project/www
+          ditto ios xcode-project/ios
+          rm -rf xcode-project/ios/App/Pods
+          ditto -c -k --keepParent xcode-project deliverables/ATLAS-iOS-Xcode-Project.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ATLAS-Terminal-iOS-UNSIGNED
+          path: ${{ runner.temp }}/atlas-ios/deliverables/
+          if-no-files-found: error
+          retention-days: 30
