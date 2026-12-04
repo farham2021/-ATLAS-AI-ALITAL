@@ -277,6 +277,8 @@ jobs:
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_SPACE_URL: https://huggingface.co/spaces/Alijafarital/atlas-terminal
+          # Explicit repair on this tagged push only. Scheduled sync never edits README.
+          HF_REPAIR_ENTRYPOINT: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[hf-entrypoint-repair]') }}
           GIT_TERMINAL_PROMPT: '0'
           GIT_LFS_SKIP_SMUDGE: '1'
         run: |
@@ -308,9 +310,23 @@ jobs:
           git lfs install --local
           git lfs track "*.png"
           git add -- .gitattributes index.html 404.html atlas-dashboard.html atlas_state.jev.json coinglass_snapshot.json assets desk docs jev
-          git diff --exit-code HEAD -- README.md
-          git diff --cached --exit-code -- README.md
-          echo 'HF_README_PRESERVED: no metadata changes staged'
+          # Stage only explicitly generated root shell files; never copy repository source.
+          for f in "$ATLAS_HF_PUBLIC"/desk/*; do
+            [[ -f "$f" ]] || continue
+            name="$(basename "$f")"
+            case "$name" in
+              *.html|*.js|*.css|*.mjs|*.webmanifest|*.svg|*.png|*.ico)
+                [[ -f "$name" ]] && git add -- "$name";;
+            esac
+          done
+          if [[ "$HF_REPAIR_ENTRYPOINT" == "true" ]]; then
+            git add -- README.md
+            echo 'HF_README_EXPLICIT_ENTRYPOINT_REPAIR'
+          else
+            git diff --exit-code HEAD -- README.md
+            git diff --cached --exit-code -- README.md
+            echo 'HF_README_PRESERVED: no metadata changes staged'
+          fi
           if git diff --cached --quiet; then
             echo "HF_SYNC_UNCHANGED: public files already match"
           else
@@ -321,3 +337,22 @@ jobs:
           remote="$(git ls-remote origin refs/heads/main | cut -f1)"
           test "$remote" = "$(git rev-parse HEAD)"
           echo "HF_SYNC_VERIFIED: remote commit matches"
+      - name: Verify live Hugging Face dashboard and JEV
+        run: |
+          set -euo pipefail
+          base=https://alijafarital-atlas-terminal.hf.space
+          for attempt in 1 2 3 4 5 6; do
+            if curl -fsSL --max-time 15 "$base/" -o /tmp/hf-root.html &&
+               grep -q 'atlas-brand-footer' /tmp/hf-root.html &&
+               curl -fsSL --max-time 15 "$base/desk/index.html" -o /tmp/hf-desk.html &&
+               grep -q 'atlas-brand-footer' /tmp/hf-desk.html &&
+               curl -fsSL --max-time 15 "$base/assets/atlas-ui.js" -o /tmp/hf-ui.js &&
+               grep -q 'atlasJevState' /tmp/hf-ui.js &&
+               python atlas_core.py --validate-live "$base"; then
+              echo 'HF_LIVE_VERIFIED: root, desk, JS and JEV paths'
+              exit 0
+            fi
+            sleep 10
+          done
+          echo '::error::HF git sync succeeded but live HTTP validation did not pass'
+          exit 1
