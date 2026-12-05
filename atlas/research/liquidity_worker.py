@@ -139,12 +139,18 @@ def send_telegram(chat_id, text):
             data=json.loads(exc.read())
         except (ValueError,UnicodeError):
             data={}
+        print("TELEGRAM_TRANSPORT_HTTP:",exc.code,flush=True)
         if exc.code==429:
-            return "retry",None,min(3600,max(10,int(data.get("parameters",{}).get("retry_after",60))))
+            try:delay=int(data.get("parameters",{}).get("retry_after",60))
+            except (TypeError,ValueError,AttributeError):delay=60
+            return "retry",None,min(3600,max(10,delay))
         return ("rejected" if 400<=exc.code<500 else "unknown"),None,None
-    except (OSError,ValueError):
+    except (OSError,ValueError) as exc:
+        print("TELEGRAM_TRANSPORT_UNCERTAIN:",type(exc).__name__,flush=True)
         return "unknown",None,None
-    if data.get("ok") is not True or not isinstance(data.get("result",{}).get("message_id"),int):
+    mid=data.get("result",{}).get("message_id") if isinstance(data,dict) and isinstance(data.get("result"),dict) else None
+    if not isinstance(data,dict) or data.get("ok") is not True or type(mid) is not int or mid<=0:
+        print("TELEGRAM_TRANSPORT_UNCERTAIN: missing valid API receipt",flush=True)
         return "unknown",None,None
     return "sent",data,None
 

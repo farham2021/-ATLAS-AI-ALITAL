@@ -19,7 +19,7 @@ jobs:
       group: atlas-paper-trade-setups
       cancel-in-progress: false
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -32,14 +32,17 @@ jobs:
           set -euo pipefail
           owner="${GITHUB_REPOSITORY%%/*}"
           repository="${GITHUB_REPOSITORY#*/}"
-          curl --fail --silent --show-error --retry 2 --max-time 25 "https://${owner,,}.github.io/${repository}/atlas_state.jev.json" -o atlas_state.jev.json
+          if ! curl --fail --silent --show-error --retry 2 --max-time 25 -H "Cache-Control: no-cache" "https://${owner,,}.github.io/${repository}/atlas_state.jev.json" -o atlas_state.jev.json; then
+            rm -f atlas_state.jev.json
+            echo "::warning::Canonical snapshot unavailable; current-candle recovery will run"
+          fi
       - name: Generate verified 4H paper research with TP SL
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           TELEGRAM_GROUP_CHAT_ID: ${{ secrets.TELEGRAM_GROUP_CHAT_ID }}
           ATLAS_PAPER_TELEGRAM: '1'
-        run: python atlas_paper_trade_setups.py --state atlas_state.jev.json --output paper_setups
+        run: python atlas_paper_trade_setups.py --state atlas_state.jev.json --output paper_setups --recover-current
       - name: Preserve paper research evidence
         if: always()
         uses: actions/upload-artifact@v4

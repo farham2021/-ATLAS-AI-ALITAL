@@ -12,7 +12,8 @@ import re
 import urllib.parse
 import urllib.request
 from pathlib import Path
-from atlas_core import validate_snapshot, WATCHLIST, UTC, MS, utc_now, PERP_PROVIDERS, perp_instrument
+from atlas_core import validate_snapshot, WATCHLIST, UTC, MS, utc_now, PERP_PROVIDERS, perp_instrument, perp, timeframe_observation, add_market_context, derivatives_snapshot
+from concurrent.futures import ThreadPoolExecutor
 
 COLS=("symbol","tf","status","side","price","entry","sl","tp1","tp2","rr","mtf_aligned","fr_pct","oi_usd","crowding","source","candle_closed_at","signal_id","reason")
 
@@ -58,9 +59,53 @@ def extract(state, now):
         if sym not in symbols:outputs.append(dict(symbol=sym,tf="4h",status="UNAVAILABLE",side="WAIT",source=None,reason="MISSING_IN_JEV"))
     return sorted(outputs,key=lambda x:(0 if x["status"]=="RESEARCH_ONLY" and x.get("mtf_aligned") is True else 1 if x["status"]=="RESEARCH_ONLY" else 2 if x["status"]=="WAIT" else 3,x["symbol"]))
 
+def recover_current_research(now, observe=perp, context=timeframe_observation, derivatives=derivatives_snapshot):
+    """Report-local recovery only; same 4H strategy, no JEV or ledger mutation."""
+    def one(symbol):
+        try:return observe(symbol,now),None
+        except Exception as exc:return None,type(exc).__name__
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        results=list(pool.map(one,WATCHLIST))
+    assets=[row for row,_ in results if row is not None]
+    failures={symbol:error for symbol,(_,error) in zip(WATCHLIST,results) if error}
+    # Enrichment is optional; failure is explicit and never manufactures alignment.
+    try:ds=derivatives(utc_now(),symbols=[a["symbol"] for a in assets]).get("symbols",{}) if assets else {}
+    except Exception:ds={}
+    def enrich(row):
+        source=row["source"]
+        def tf(bar):
+            try:return context(row["symbol"],bar,utc_now(),source=source)
+            except Exception:return {"status":"UNAVAILABLE","trend":"UNKNOWN"}
+        # Existing derivatives_snapshot is OKX-only; never attribute OKX funding
+        # or OI to a different venue.
+        deriv=ds.get(row["symbol"],{}) if source=="OKX_SWAP" else {}
+        return add_market_context(row,tf("1Dutc"),tf("1H"),deriv)
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        assets=list(pool.map(enrich,assets))
+    return {"market":"PERPETUAL_4H_RESEARCH","ts_utc":now.isoformat(),"assets":assets,
+            "report_source":"REPORT_LOCAL_CURRENT_CANDLES","recovery_errors":failures}
+
+def choose_research(path,now,recover=False):
+    error=None
+    try:
+        state=validate_snapshot(Path(path).read_bytes(),now=now)
+        rows=extract(state,now)
+        if any(x["status"]!="UNAVAILABLE" for x in rows) or not recover:return state,rows
+        error="NO_CURRENT_CLOSED_CANDLES_IN_CANONICAL_JEV"
+    except (OSError,ValueError,KeyError,TypeError) as exc:
+        if not recover:raise
+        error="CANONICAL_JEV_"+type(exc).__name__
+    print("PAPER_RESEARCH_RECOVERY:",error,flush=True)
+    state=recover_current_research(utc_now())
+    rows=extract(state,utc_now())
+    state["canonical_issue"]=error
+    return state,rows
+
 def report(rows,state):
     counts={s:sum(x["status"]==s for x in rows) for s in ("RESEARCH_ONLY","WAIT","UNAVAILABLE")}
     lines=["ATLAS | 4H PAPER RESEARCH", "Snapshot UTC: "+state["ts_utc"],"Unvalidated candidates; NOT execution instructions. No live orders.",f'Coverage: {len(rows)-counts["UNAVAILABLE"]}/{len(rows)} | research {counts["RESEARCH_ONLY"]} | WAIT {counts["WAIT"]} | unavailable {counts["UNAVAILABLE"]}']
+    lines.insert(2,"Source: "+state.get("report_source","CANONICAL_PUBLIC_JEV"))
+    if state.get("canonical_issue"):lines.insert(3,"Canonical recovery reason: "+state["canonical_issue"])
     for x in rows:
         if x["status"]!="RESEARCH_ONLY":continue
         aligned="ALIGNED" if x.get("mtf_aligned") is True else "AGAINST" if x.get("mtf_aligned") is False else "UNKNOWN"
@@ -81,9 +126,11 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--state",default="atlas_state.jev.json")
     parser.add_argument("--output",default="paper_setups")
+    parser.add_argument("--recover-current",action="store_true",help="Fetch current 4H research from public exchanges if canonical JEV has no usable candle coverage")
     args=parser.parse_args()
     now=utc_now()
-    state=validate_snapshot(Path(args.state).read_bytes(),now=now)
+    state,outputs=choose_research(args.state,now,args.recover_current)
+    now=utc_now()
     outputs=extract(state,now)
     msg,counts=report(outputs,state)
     print(msg)
@@ -93,7 +140,7 @@ def main():
     out=Path(args.output);out.mkdir(parents=True,exist_ok=True)
     (out/"atlas_paper_setups.csv").write_bytes(csvbuf.getvalue().encode("utf-8-sig"))
     (out/"atlas_paper_setups.txt").write_text(msg,encoding="utf-8")
-    (out/"atlas_paper_setups.json").write_text(json.dumps({"snapshot_at":state["ts_utc"],"counts":counts,"rows":outputs},ensure_ascii=False,allow_nan=False),encoding="utf-8")
+    (out/"atlas_paper_setups.json").write_text(json.dumps({"snapshot_at":state["ts_utc"],"counts":counts,"rows":outputs,"report_source":state.get("report_source","CANONICAL_PUBLIC_JEV"),"canonical_issue":state.get("canonical_issue"),"recovery_errors":state.get("recovery_errors",{})},ensure_ascii=False,allow_nan=False),encoding="utf-8")
     def multipart(method,filename,blob,mime,caption):
      import uuid
      boundary="ATLAS"+uuid.uuid4().hex
@@ -126,6 +173,7 @@ def main():
     png=render_png()
     (out/"atlas_paper_setups.png").write_bytes(png)
     if counts["UNAVAILABLE"]==len(outputs):
+        (out/"telegram_report_status.json").write_text(json.dumps({"status":"NO_CURRENT_CANDLE_COVERAGE","snapshot_at":state["ts_utc"],"report_source":state.get("report_source","CANONICAL_PUBLIC_JEV")}),encoding="utf-8")
         raise RuntimeError("No current closed-candle coverage; evidence saved; no Telegram setup sent")
     if os.getenv("ATLAS_PAPER_TELEGRAM","0")=="1":
         token=os.getenv("TELEGRAM_TOKEN","").strip()
@@ -145,7 +193,7 @@ def main():
                 if result.get("ok") is not True or type(mid) is not int or mid<=0:raise RuntimeError("Telegram send rejected")
                 receipts.append({"destination_index":index,"method":"sendMessage","message_id":mid})
                 (out/"telegram_receipts.json").write_text(json.dumps(receipts),encoding="utf-8")
-        (out/"telegram_report_status.json").write_text(json.dumps({"status":"API_ACKNOWLEDGED","snapshot_at":state["ts_utc"],"acknowledged_at":utc_now().isoformat(),"accepted_messages":len(receipts),"run_id":os.getenv("GITHUB_RUN_ID","")}),encoding="utf-8")
+        (out/"telegram_report_status.json").write_text(json.dumps({"status":"API_ACKNOWLEDGED","snapshot_at":state["ts_utc"],"acknowledged_at":utc_now().isoformat(),"accepted_messages":len(receipts),"run_id":os.getenv("GITHUB_RUN_ID",""),"report_source":state.get("report_source","CANONICAL_PUBLIC_JEV")}),encoding="utf-8")
         print("Telegram acknowledged:",len(receipts),"messages")
     else:print("Telegram disabled; local artifacts only")
 

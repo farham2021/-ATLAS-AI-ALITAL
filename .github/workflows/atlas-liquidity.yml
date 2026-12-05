@@ -5,7 +5,7 @@ on:
     - cron: '7,37 * * * *'
   push:
     branches: [main]
-    paths: ['research/atlas-liquidity.cjs','atlas/research/liquidity_*.py','.github/workflows/atlas-liquidity.yml']
+    paths: ['research/atlas-liquidity.cjs','atlas/research/liquidity_*.py','atlas/research/backup_alert_delivery.py','.github/workflows/atlas-liquidity.yml']
 permissions:
   contents: write
 concurrency:

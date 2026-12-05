@@ -49,3 +49,17 @@ class PaperJEVTests(unittest.TestCase):
             self.assertTrue((out/"atlas_paper_setups.png").read_bytes().startswith(b"\x89PNG"))
             self.assertEqual(json.loads((out/"atlas_paper_setups.json").read_text())["counts"]["RESEARCH_ONLY"],1)
             self.assertIn("UNAVAILABLE",(out/"atlas_paper_setups.csv").read_text(encoding="utf-8-sig"))
+
+    def test_recovery_only_when_no_current_coverage(self):
+        from unittest.mock import patch
+        from atlas_paper_trade_setups import choose_research
+        stale={"market":"PERPETUAL_4H_RESEARCH","assets":[{**self.row,"candle_closed_at":"2026-01-01T00:00:00+00:00"}]}
+        recovered={"market":"PERPETUAL_4H_RESEARCH","assets":[self.row],"ts_utc":self.now.isoformat(),"report_source":"REPORT_LOCAL_CURRENT_CANDLES"}
+        with patch("atlas_paper_trade_setups.Path.read_bytes",return_value=b"fixture"),patch("atlas_paper_trade_setups.validate_snapshot",return_value=stale),patch("atlas_paper_trade_setups.utc_now",return_value=self.now),patch("atlas_paper_trade_setups.recover_current_research",return_value=recovered) as recovery:
+            state,rows=choose_research("fixture",self.now,True)
+            recovery.assert_called_once()
+            self.assertEqual(rows[0]["status"],"RESEARCH_ONLY")
+            self.assertEqual(state["report_source"],"REPORT_LOCAL_CURRENT_CANDLES")
+        with patch("atlas_paper_trade_setups.Path.read_bytes",return_value=b"fixture"),patch("atlas_paper_trade_setups.validate_snapshot",return_value=recovered),patch("atlas_paper_trade_setups.recover_current_research") as recovery:
+            choose_research("fixture",self.now,True)
+            recovery.assert_not_called()
