@@ -53,7 +53,7 @@ else (async()=>{
    await page.locator('#'+id).waitFor({state:'visible'});
   }
   // Test actual menu visibility and unique coverage, rather than source-code substrings.
-  const groups={home:['futures','home','opportunities','portfolio'],markets:['charts','crypto','metals','iran','us'],macro:['news'],ai:['radar','operations','reports','alerts']};
+  const groups={home:['futures','auto-lab','home','opportunities','portfolio'],markets:['charts','crypto','metals','iran','us'],macro:['news'],ai:['radar','operations','reports','alerts']};
   assert.equal(await page.locator('#atlas-primary-nav button').count(),4);
   await page.locator('#futures').waitFor({state:'visible'});
   assert.equal(await page.locator('footer').count(),1);
@@ -71,6 +71,15 @@ else (async()=>{
    await page.locator('#'+ids[0]).waitFor({state:'visible'});
    for(const id of Object.values(groups).flat().filter(id=>id!==ids[0]))assert(!(await page.locator('#'+id).isVisible()),'inactive panel visible: '+id);
   }
+  // Independent paper lab: verify a coherent state/journal pair in the real UI.
+  const labNow=Math.floor(Date.now()/1000),labJournal=JSON.stringify({id:1,type:'ARM',at:labNow})+'\n';
+  const labState={schema:1,mode:'PAPER',status:'ACTIVE',start:labNow-60,end:labNow-60+336*3600,cursor:labNow-60,observed:labNow,cash:4000,equity:4000,peak:4000,worst_dd:0,open_risk:0,positions:{},pending:{},curve:[],validation:{ok:true},limits:{capital:4000,trade:.015,book:.045,drawdown:.1,hours:336,symbols:Array.from({length:24},(_,i)=>'TEST'+i)},journal_count:1,journal_sha256:createHash('sha256').update(labJournal).digest('hex')};
+  const labUnsigned=JSON.stringify(labState);labState.sha256=createHash('sha256').update(labUnsigned).digest('hex');
+  await page.route('https://raw.githubusercontent.com/farham2021/ATLAS-Trading-Lab/main/data/**',r=>r.fulfill({status:200,headers:{'access-control-allow-origin':'*'},contentType:'text/plain',body:new URL(r.request().url()).pathname.endsWith('state.json')?JSON.stringify(labState):labJournal}));
+  await tab('auto-lab','home');
+  await page.waitForFunction(()=>document.querySelector('#auto-lab-body').textContent.includes('SHA-256 verified'));
+  assert.match(await page.locator('#auto-lab-body').innerText(),/4,000/);
+  await page.unroute('https://raw.githubusercontent.com/farham2021/ATLAS-Trading-Lab/main/data/**');
   await tab('futures','home');
   assert.equal(await page.locator('#laboratory').count(),1);assert(!(await page.locator('#laboratory').isVisible()));assert.equal(await page.locator('#atlas-spot-lab').count(),1);assert.equal(await page.locator('#nav button[data-tab="laboratory"]').count(),0);
   if(name==='iPhone 13'){const nav=await page.locator('#atlas-primary-nav').evaluate(x=>({position:getComputedStyle(x).position,top:x.getBoundingClientRect().top,bottom:x.getBoundingClientRect().bottom,height:innerHeight}));assert.equal(nav.position,'fixed');assert(nav.bottom<=nav.height+2&&nav.top>nav.height/2,'mobile navigation not at bottom');}
