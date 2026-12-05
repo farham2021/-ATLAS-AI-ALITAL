@@ -83,6 +83,10 @@ else (async()=>{
   await tab('futures','home');
   assert.equal(await page.locator('#laboratory').count(),1);assert(!(await page.locator('#laboratory').isVisible()));assert.equal(await page.locator('#atlas-spot-lab').count(),1);assert.equal(await page.locator('#nav button[data-tab="laboratory"]').count(),0);
   if(name==='iPhone 13'){const nav=await page.locator('#atlas-primary-nav').evaluate(x=>({position:getComputedStyle(x).position,top:x.getBoundingClientRect().top,bottom:x.getBoundingClientRect().bottom,height:innerHeight}));assert.equal(nav.position,'fixed');assert(nav.bottom<=nav.height+2&&nav.top>nav.height/2,'mobile navigation not at bottom');}
+  await page.waitForFunction(()=>document.querySelector('#paperChart').dataset.chartSymbol==='OKX:BTCUSDT.P');
+  assert.equal(await page.locator('#paperChartTf').inputValue(),'240');
+  assert.equal(await page.locator('#paperChartSymbol').inputValue(),'BTC');
+  assert.equal(await page.locator('#paperChart a[href*="tradingview.com/chart/"]').count(),1);
   await page.waitForFunction(()=>document.querySelector('#jev-mtf-matrix').textContent.includes('CROWDED_LONG'));
   await page.waitForFunction(()=>document.querySelector('#jev-mtf-matrix').textContent.includes('CROWDED_LONG'));
   assert.match(await page.locator('#jev-mtf-matrix tr[data-symbol="BTC"]').innerText(),/ALIGNED.*0\.04.*1,000,000.*CROWDED_LONG/s);
